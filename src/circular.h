@@ -6,6 +6,7 @@ private:
 	int tail;
 public:
 	circular_buffer_t();
+	~circular_buffer_t();
 	inline void pushSample(float4x32 sample);
 	inline float4x32 popSample();
 	inline float4x32 readSample(int i);

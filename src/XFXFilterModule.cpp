@@ -228,6 +228,8 @@ static const char *mode_names[] = {
     "SVF BP 12",
     "SVF HP 12",
     "SVF HP 24",
+	"SVF Peak 12",
+	"SVF Peak 24",
     "LD LP 6",
     "LD LP 12",
     "LD LP 18",
@@ -244,14 +246,16 @@ static const char *mode_names[] = {
     "LD Notch + LP 6",
     "LD Phase",
     "LD Phase + LP 6",
+	"Diode",
     "Dual Reso 1",
     "Dual Reso 2",
     "Dual Reso 3",
     "Comb +",
     "Comb -",
-	"SVF Peak 12",
-	"SVF Peak 24",
+	"FM",
+	"RM",
 	"AM",
+	"DECIMATE",
 };
 
 struct XFXFilterDisplay : TransparentWidget {

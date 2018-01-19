@@ -1,6 +1,6 @@
 #include <string.h>
-#include "Jukebox.h"
-#include "../RackExtension/simd.h"
+#include "types.h"
+#include "simd.h"
 #include "circular.h"
 
 circular_buffer_t::circular_buffer_t() :
@@ -11,6 +11,10 @@ circular_buffer_t::circular_buffer_t() :
 	for (int i = 0; i < buffer_size; i++) {
 		samples[i] = zeros;
 	}
+}
+
+circular_buffer_t::~circular_buffer_t() {
+	delete[] samples;
 }
 
 

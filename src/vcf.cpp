@@ -24,6 +24,10 @@ vcf_t::vcf_t(void) : g(0.0), k(0.0), alpha(0.0), alpha_4(0.0), mult_0(0.0), mult
 	lp_pole_simd_2 = new pirkle_pole_lp_simd_t();
 	lp_pole_simd_3 = new pirkle_pole_lp_simd_t();
 	lp_pole_simd_4 = new pirkle_pole_lp_simd_t();
+    diode_pole_simd_1 = new pirkle_pole_lp_diode_simd_t();
+    diode_pole_simd_2 = new pirkle_pole_lp_diode_simd_t();
+    diode_pole_simd_3 = new pirkle_pole_lp_diode_simd_t();
+    diode_pole_simd_4 = new pirkle_pole_lp_diode_simd_t();
     hp_pole_simd_1 = new pirkle_pole_hp_simd_t();
     hp_pole_simd_2 = new pirkle_pole_hp_simd_t();
     sv_pole_simd_1 = new pirkle_pole_sv_simd_t();
@@ -68,6 +72,36 @@ vcf_t::vcf_t(void) : g(0.0), k(0.0), alpha(0.0), alpha_4(0.0), mult_0(0.0), mult
     v_prev_prev = zeros;
     // Amplitude Modulation
     sin_x = 0.0;
+}
+
+vcf_t::~vcf_t(void) {
+    // Poles
+    delete lp_pole_simd_1;
+	delete lp_pole_simd_2;
+	delete lp_pole_simd_3;
+	delete lp_pole_simd_4;
+    delete diode_pole_simd_1;
+    delete diode_pole_simd_2;
+    delete diode_pole_simd_3;
+    delete diode_pole_simd_4;
+    delete hp_pole_simd_1;
+    delete hp_pole_simd_2;
+    delete sv_pole_simd_1;
+    delete sv_pole_simd_2;
+    delete sv_pole_simd_3;
+    delete sv_pole_simd_4;
+    // Combs
+    delete fb_comb_plus;
+    delete fb_comb_minus;
+    // Resonators
+    delete resonator_1;
+    delete resonator_2;
+    // Oversampling
+    delete in_samples;
+    delete up_samples;
+    delete filt_samples;
+    delete out_samples;
+    delete oversampler;
 }
 
 float4x32 vcf_t::tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, int oversample_factor, float4x32 input_in) {
@@ -142,6 +176,9 @@ float4x32 vcf_t::tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Flo
         }
         else if (mode == FILTER1_TYPE_AM) {
             output_up = amplitude_modulation(oversample_factor*system_sample_rate, freq, res, input_up);
+        }
+        else if (mode == FILTER1_TYPE_DIODE) {
+            output_up = pirkle_diode_tick_simd(oversample_factor*system_sample_rate, freq, res, mode, input_up);
         }
         /*
         else if (mode == FILTER1_TYPE_VIKING_24) {
@@ -327,7 +364,7 @@ float4x32 vcf_t::peaking(int system_sample_rate, TJBox_Float32 freq, TJBox_Float
 
 inline float4x32 vcf_t::pirkle_sk_lp_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input) {
     if (res != res_prev || system_sample_rate != system_sample_rate_prev || mode != mode_prev) {
-        k = 0.01f + 2.1f*powf(res, 0.25f);
+        k = 0.01f + 2.2f*powf(res, 0.3f);
         mult_0 = 2.0f*res;
         
         float4x32 k_vec_tmp = {k, k, 0.0, 0.0};
@@ -675,7 +712,7 @@ inline float4x32 vcf_t::pirkle_f16_tick_simd(int system_sample_rate, bool more_s
 	}
 
 	if (res != res_prev || system_sample_rate != system_sample_rate_prev || mode != mode_prev) {
-		k = 4.4f*res;
+		k = 4.3f*res;
         if (more_saturation) {
             k *= 1.02f;
         }
@@ -824,5 +861,146 @@ inline float4x32 vcf_t::pirkle_f16_tick_simd(int system_sample_rate, bool more_s
 	}
 
 	return scale*final_output;
+}
+
+inline float4x32 vcf_t::pirkle_diode_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input) {
+    if (freq != freq_prev || system_sample_rate != system_sample_rate_prev || mode != mode_prev) {
+		TJBox_Float32 omega_d = 2*PI*freq/0.707f;
+		TJBox_Float32 T = 1.0f/(1*system_sample_rate);
+		TJBox_Float32 omega_a = (2.0f/T)*tan_lookup(omega_d*T/2.0f);
+		g = omega_a*T/2;
+		TJBox_Float32 one_over_1_plus_g = 1.0f/(1.0f + g);
+		alpha = g*one_over_1_plus_g;
+
+        TJBox_Float32 G4 = 0.5f*g*one_over_1_plus_g;
+        TJBox_Float32 G3 = 0.5f*g/(1.0f + g - 0.5f*g*G4);
+        TJBox_Float32 G2 = 0.5f*g/(1.0f + g - 0.5f*g*G3);
+        TJBox_Float32 G1 = g/(1.0f + g - g*G2);
+        
+        TJBox_Float32 gamma = G4*G3*G2*G1;
+        float4x32 gamma_vec_tmp = {gamma, gamma, 0.0, 0.0};
+        gamma_vec = gamma_vec_tmp;
+
+        TJBox_Float32 SG1 = G4*G3*G2;
+        TJBox_Float32 SG2 = G4*G3;
+        TJBox_Float32 SG3 = G4;
+        TJBox_Float32 SG4 = 1.0f;
+
+        float4x32 SG1_vec_tmp = {SG1, SG1, 0.0, 0.0};
+        float4x32 SG2_vec_tmp = {SG2, SG2, 0.0, 0.0};
+        float4x32 SG3_vec_tmp = {SG3, SG3, 0.0, 0.0};
+        float4x32 SG4_vec_tmp = {SG4, SG4, 0.0, 0.0};
+
+        SG1_vec = SG1_vec_tmp;
+        SG2_vec = SG2_vec_tmp;
+        SG3_vec = SG3_vec_tmp;
+        SG4_vec = SG4_vec_tmp;
+
+        TJBox_Float32 gamma_1 = 1.0f + G1*G2;
+        TJBox_Float32 gamma_2 = 1.0f + G2*G3;
+        TJBox_Float32 gamma_3 = 1.0f + G3*G4;
+        TJBox_Float32 gamma_4 = 1.0f;
+
+        TJBox_Float32 a0_1 = 1.0f;
+        TJBox_Float32 a0_2 = 0.5f;
+        TJBox_Float32 a0_3 = 0.5f;
+        TJBox_Float32 a0_4 = 0.5f;
+
+        TJBox_Float32 epsilon_1 = G2;
+        TJBox_Float32 epsilon_2 = G3;
+        TJBox_Float32 epsilon_3 = G4;
+        TJBox_Float32 epsilon_4 = 0.0;
+
+		TJBox_Float32 beta_1 = 1.0f/(1.0f + g - g*G2);
+        TJBox_Float32 beta_2 = 1.0f/(1.0f + g - 0.5f*g*G3);
+        TJBox_Float32 beta_3 = 1.0f/(1.0f + g - 0.5f*g*G4);
+        TJBox_Float32 beta_4 = one_over_1_plus_g;
+
+        TJBox_Float32 delta_1 = g;
+        TJBox_Float32 delta_2 = 0.5f*g;
+        TJBox_Float32 delta_3 = 0.5f*g;
+        TJBox_Float32 delta_4 = 0.0;
+
+		float4x32 alpha_vec = {alpha, alpha, 0.0, 0.0};
+
+		float4x32 gamma_1_vec = {gamma_1, gamma_1, 0.0, 0.0};
+        float4x32 gamma_2_vec = {gamma_2, gamma_2, 0.0, 0.0};
+        float4x32 gamma_3_vec = {gamma_3, gamma_3, 0.0, 0.0};
+        float4x32 gamma_4_vec = {gamma_4, gamma_4, 0.0, 0.0};
+
+        float4x32 a0_1_vec = {a0_1, a0_1, 0.0, 0.0};
+        float4x32 a0_2_vec = {a0_2, a0_2, 0.0, 0.0};
+        float4x32 a0_3_vec = {a0_3, a0_3, 0.0, 0.0};
+        float4x32 a0_4_vec = {a0_4, a0_4, 0.0, 0.0};
+
+        float4x32 epsilon_1_vec = {epsilon_1, epsilon_1, 0.0, 0.0};
+        float4x32 epsilon_2_vec = {epsilon_2, epsilon_2, 0.0, 0.0};
+        float4x32 epsilon_3_vec = {epsilon_3, epsilon_3, 0.0, 0.0};
+        float4x32 epsilon_4_vec = {epsilon_4, epsilon_4, 0.0, 0.0};
+
+        float4x32 beta_1_vec = {beta_1, beta_1, 0.0, 0.0};
+        float4x32 beta_2_vec = {beta_2, beta_2, 0.0, 0.0};
+        float4x32 beta_3_vec = {beta_3, beta_3, 0.0, 0.0};
+        float4x32 beta_4_vec = {beta_4, beta_4, 0.0, 0.0};
+
+        float4x32 delta_1_vec = {delta_1, delta_1, 0.0, 0.0};
+        float4x32 delta_2_vec = {delta_2, delta_2, 0.0, 0.0};
+        float4x32 delta_3_vec = {delta_3, delta_3, 0.0, 0.0};
+        float4x32 delta_4_vec = {delta_4, delta_4, 0.0, 0.0};
+
+        diode_pole_simd_1->alpha = alpha_vec;
+        diode_pole_simd_2->alpha = alpha_vec;
+        diode_pole_simd_3->alpha = alpha_vec;
+        diode_pole_simd_4->alpha = alpha_vec;
+
+        diode_pole_simd_1->gamma = gamma_1_vec;
+        diode_pole_simd_2->gamma = gamma_2_vec;
+        diode_pole_simd_3->gamma = gamma_3_vec;
+        diode_pole_simd_4->gamma = gamma_4_vec;
+
+        diode_pole_simd_1->a0 = a0_1_vec;
+        diode_pole_simd_2->a0 = a0_2_vec;
+        diode_pole_simd_3->a0 = a0_3_vec;
+        diode_pole_simd_4->a0 = a0_4_vec;
+
+        diode_pole_simd_1->epsilon = epsilon_1_vec;
+        diode_pole_simd_2->epsilon = epsilon_2_vec;
+        diode_pole_simd_3->epsilon = epsilon_3_vec;
+        diode_pole_simd_4->epsilon = epsilon_4_vec;
+
+        diode_pole_simd_1->beta = beta_1_vec;
+        diode_pole_simd_2->beta = beta_2_vec;
+        diode_pole_simd_3->beta = beta_3_vec;
+        diode_pole_simd_4->beta = beta_4_vec;
+
+        diode_pole_simd_1->delta = delta_1_vec;
+        diode_pole_simd_2->delta = delta_2_vec;
+        diode_pole_simd_3->delta = delta_3_vec;
+        diode_pole_simd_4->delta = delta_4_vec;
+	}
+
+	if (res != res_prev || system_sample_rate != system_sample_rate_prev || mode != mode_prev) {
+		k = 17.5f*res;
+		float4x32 k_vec_tmp = {k, k, 0.0, 0.0};
+		k_vec = k_vec_tmp;
+	}
+
+    float4x32 final_output = zeros;
+
+    diode_pole_simd_4->fb_in = zeros;
+    diode_pole_simd_3->fb_in = diode_pole_simd_4->fb_out;
+    diode_pole_simd_2->fb_in = diode_pole_simd_3->fb_out;
+    diode_pole_simd_1->fb_in = diode_pole_simd_2->fb_out;
+
+    float4x32 sigma = SG1_vec*diode_pole_simd_1->fb_out + SG2_vec*diode_pole_simd_2->fb_out + SG3_vec*diode_pole_simd_3->fb_out + SG4_vec*diode_pole_simd_4->fb_out;
+    input *= ones + halfs*k_vec;
+    float4x32 small = {1e-6, 1e-6, 1e-6, 1e-6};
+    input = input + small;
+    float4x32 u_n = (input - k_vec*sigma)/(ones + k_vec*gamma_vec);
+    u_n[0] = 10.0f*tanh(0.1f*u_n[0]);
+    u_n[1] = 10.0f*tanh(0.1f*u_n[1]);
+    final_output = diode_pole_simd_4->tick(diode_pole_simd_3->tick(diode_pole_simd_2->tick(diode_pole_simd_1->tick(u_n))));
+
+    return final_output;
 }
 

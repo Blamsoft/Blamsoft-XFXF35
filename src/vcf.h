@@ -4,8 +4,6 @@
 #define PI 3.14159265358979323846f
 #define fabs(x) ((x) > 0 ? (x) : -(x))
 
-#define FILTER1_TYPE_MIN 0
-#define FILTER1_TYPE_MAX 32
 #define FILTER1_TYPE_BYPASS 0
 #define FILTER1_TYPE_SALLEN_KEY_LOWPASS_12 1
 #define FILTER1_TYPE_SALLEN_KEY_HIGHPASS_6 2
@@ -15,30 +13,34 @@
 #define FILTER1_TYPE_STATE_VARIABLE_BANDPASS_12 6
 #define FILTER1_TYPE_STATE_VARIABLE_HIGHPASS_12 7
 #define FILTER1_TYPE_STATE_VARIABLE_HIGHPASS_24 8
-#define FILTER1_TYPE_LADDER_LOWPASS_6 9
-#define FILTER1_TYPE_LADDER_LOWPASS_12 10
-#define FILTER1_TYPE_LADDER_LOWPASS_18 11
-#define FILTER1_TYPE_LADDER_LOWPASS_24 12
-#define FILTER1_TYPE_LADDER_BANDPASS_6 13
-#define FILTER1_TYPE_LADDER_BANDPASS_12 14
-#define FILTER1_TYPE_LADDER_HIGHPASS_6 15
-#define FILTER1_TYPE_LADDER_HIGHPASS_12 16
-#define FILTER1_TYPE_LADDER_HIGHPASS_18 17
-#define FILTER1_TYPE_LADDER_HIGHPASS_24 18
-#define FILTER1_TYPE_LADDER_HIGHPASS_12_LOWPASS_6 19
-#define FILTER1_TYPE_LADDER_HIGHPASS_18_LOWPASS_6 20
-#define FILTER1_TYPE_LADDER_NOTCH 21
-#define FILTER1_TYPE_LADDER_NOTCH_LOWPASS_6 22
-#define FILTER1_TYPE_LADDER_PHASE 23
-#define FILTER1_TYPE_LADDER_PHASE_LOWPASS_6 24
-#define FILTER1_TYPE_DUAL_RESONATOR_1 25
-#define FILTER1_TYPE_DUAL_RESONATOR_2 26
-#define FILTER1_TYPE_DUAL_RESONATOR_3 27
-#define FILTER1_TYPE_COMB_PLUS 28
-#define FILTER1_TYPE_COMB_MINUS 29
-#define FILTER1_TYPE_STATE_VARIABLE_PEAK_12 30
-#define FILTER1_TYPE_STATE_VARIABLE_PEAK_24 31
-#define FILTER1_TYPE_AM 32
+#define FILTER1_TYPE_STATE_VARIABLE_PEAK_12 9
+#define FILTER1_TYPE_STATE_VARIABLE_PEAK_24 10
+#define FILTER1_TYPE_LADDER_LOWPASS_6 11
+#define FILTER1_TYPE_LADDER_LOWPASS_12 12
+#define FILTER1_TYPE_LADDER_LOWPASS_18 13
+#define FILTER1_TYPE_LADDER_LOWPASS_24 14
+#define FILTER1_TYPE_LADDER_BANDPASS_6 15
+#define FILTER1_TYPE_LADDER_BANDPASS_12 16
+#define FILTER1_TYPE_LADDER_HIGHPASS_6 17
+#define FILTER1_TYPE_LADDER_HIGHPASS_12 18
+#define FILTER1_TYPE_LADDER_HIGHPASS_18 19
+#define FILTER1_TYPE_LADDER_HIGHPASS_24 20
+#define FILTER1_TYPE_LADDER_HIGHPASS_12_LOWPASS_6 21
+#define FILTER1_TYPE_LADDER_HIGHPASS_18_LOWPASS_6 22
+#define FILTER1_TYPE_LADDER_NOTCH 23
+#define FILTER1_TYPE_LADDER_NOTCH_LOWPASS_6 24
+#define FILTER1_TYPE_LADDER_PHASE 25
+#define FILTER1_TYPE_LADDER_PHASE_LOWPASS_6 26
+#define FILTER1_TYPE_DIODE 27
+#define FILTER1_TYPE_DUAL_RESONATOR_1 28
+#define FILTER1_TYPE_DUAL_RESONATOR_2 29
+#define FILTER1_TYPE_DUAL_RESONATOR_3 30
+#define FILTER1_TYPE_COMB_PLUS 31
+#define FILTER1_TYPE_COMB_MINUS 32
+#define FILTER1_TYPE_FM 33
+#define FILTER1_TYPE_RM 34
+#define FILTER1_TYPE_AM 35
+#define FILTER1_TYPE_DECIMATE 36
 
 // code.google.com/p/fastapprox/source/browse/trunk/fastapprox
 static inline float fastpow2(float p) {
@@ -192,6 +194,64 @@ public:
 	}
 };
 
+class pirkle_pole_lp_diode_simd_t {
+public:
+    // Inputs
+    float4x32 fb_in;
+    // Settings
+    float4x32 gamma;
+    float4x32 a0;
+    float4x32 epsilon;
+    float4x32 beta;
+    float4x32 alpha;
+    float4x32 delta;
+    // State
+	float4x32 s_n;
+    // Outputs
+    float4x32 fb_out;
+public:
+	pirkle_pole_lp_diode_simd_t(void) {
+        // Inputs
+        fb_in = zeros;
+        // Settings
+        gamma = zeros;
+        a0 = zeros;
+        epsilon = zeros;
+        beta = zeros;
+        alpha = zeros;
+        delta = zeros;
+        // State
+        s_n = zeros;
+        // Outputs
+        fb_out = zeros;
+	}
+	void reset(void) {
+        // Inputs
+        fb_in = zeros;
+        // Settings
+        gamma = zeros;
+        a0 = zeros;
+        epsilon = zeros;
+        beta = zeros;
+        alpha = zeros;
+        delta = zeros;
+        // State
+        s_n = zeros;
+        // Outputs
+        fb_out = zeros;
+	}
+	inline float4x32 tick(float4x32 input) {
+        float4x32 sum_1 = delta*fb_in + s_n;
+        fb_out = sum_1*beta;
+		float4x32 sum_0 = gamma*input + fb_in + epsilon*fb_out;
+        float4x32 sum_2 = a0*sum_0 - s_n;
+        float4x32 sum_3 = alpha*sum_2 + s_n;
+        float4x32 sum_4 = sum_3 + alpha*sum_2;
+		s_n = sum_4;
+        return sum_3;
+	}
+};
+
 class pirkle_pole_hp_simd_t {
 public:
     float4x32 s_n;
@@ -248,6 +308,9 @@ public:
         M = 0.0;
         delay = new circular_buffer_t();
     }
+    ~ff_comb_t(void) {
+        delete delay;
+    }
     void reset(void) {
         g = 0.0;
         M = 0.0;
@@ -273,6 +336,9 @@ public:
         g = 0.0;
         M = 0.0;
         delay = new circular_buffer_t();
+    }
+    ~fb_comb_plus_t(void) {
+        delete delay;
     }
     void reset(void) {
         g = 0.0;
@@ -300,6 +366,9 @@ public:
         g = 0.0;
         M = 0.0;
         delay = new circular_buffer_t();
+    }
+    ~fb_comb_minus_t(void) {
+        delete delay;
     }
     void reset(void) {
         g = 0.0;
@@ -375,6 +444,7 @@ private:
 	float4x32 comp_vec, k_vec, alpha_vec, mult_0_vec, mult_1_vec, mult_2_vec, mult_3_vec, mult_4_vec;
     float4x32 alpha_0_vec, beta_2_vec, beta_3_vec;
     float4x32 rho_vec;
+    float4x32 SG1_vec, SG2_vec, SG3_vec, SG4_vec, gamma_vec;
     // Peaking Values
     float4x32 peaking_b0_vec;
     float4x32 peaking_b1_vec;
@@ -401,6 +471,10 @@ private:
 	pirkle_pole_lp_simd_t *lp_pole_simd_2;
 	pirkle_pole_lp_simd_t *lp_pole_simd_3;
 	pirkle_pole_lp_simd_t *lp_pole_simd_4;
+    pirkle_pole_lp_diode_simd_t *diode_pole_simd_1;
+    pirkle_pole_lp_diode_simd_t *diode_pole_simd_2;
+    pirkle_pole_lp_diode_simd_t *diode_pole_simd_3;
+    pirkle_pole_lp_diode_simd_t *diode_pole_simd_4;
     pirkle_pole_hp_simd_t *hp_pole_simd_1;
     pirkle_pole_hp_simd_t *hp_pole_simd_2;
     pirkle_pole_sv_simd_t *sv_pole_simd_1;
@@ -431,11 +505,13 @@ private:
     float4x32 g_vec;
 public:
 	vcf_t(void);
+    ~vcf_t(void);
     float4x32 lp_1(int system_sample_rate, TJBox_Float32 freq, float4x32 input);
     float4x32 hp_1(int system_sample_rate, TJBox_Float32 freq, float4x32 input);
     float4x32 peaking(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input);
 	float4x32 tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, int oversample_factor, float4x32 input);
-	float4x32 pirkle_f16_tick_simd(int system_sample_rate, bool high_quality, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
+	float4x32 pirkle_f16_tick_simd(int system_sample_rate, bool extra_saturation, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
+    float4x32 pirkle_diode_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
     float4x32 pirkle_sk_lp_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
     float4x32 pirkle_sk_hp_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
     float4x32 pirkle_sv_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
