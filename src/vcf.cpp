@@ -80,6 +80,24 @@ float4x32 vcf_t::tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Flo
     //resampler->ccrma(in_samples, up_samples, oversample_factor);
     while (up_samples->offset() > 0) {
         float4x32 input_up = up_samples->popSample();
+        if (mode == FILTER1_TYPE_STATE_VARIABLE_LOWPASS_12 ||
+            mode == FILTER1_TYPE_STATE_VARIABLE_LOWPASS_24 ||
+            mode == FILTER1_TYPE_STATE_VARIABLE_BANDPASS_6 ||
+            mode == FILTER1_TYPE_STATE_VARIABLE_BANDPASS_12 ||
+            mode == FILTER1_TYPE_STATE_VARIABLE_HIGHPASS_12 ||
+            mode == FILTER1_TYPE_STATE_VARIABLE_HIGHPASS_24 ||
+            mode == FILTER1_TYPE_DUAL_RESONATOR_1 ||
+            mode == FILTER1_TYPE_DUAL_RESONATOR_2 ||
+            mode == FILTER1_TYPE_DUAL_RESONATOR_3 ||
+            mode == FILTER1_TYPE_COMB_PLUS ||
+            mode == FILTER1_TYPE_COMB_MINUS ||
+            mode == FILTER1_TYPE_STATE_VARIABLE_PEAK_12 ||
+            mode == FILTER1_TYPE_STATE_VARIABLE_PEAK_24 ||
+            mode == FILTER1_TYPE_AM) {
+
+		    input_up[0] = 2.5f*tanh(0.4f*input_up[0]);
+		    input_up[1] = 2.5f*tanh(0.4f*input_up[1]);
+	    }
         float4x32 output_up = {0.0, 0.0, 0.0, 0.0};
         if (mode == FILTER1_TYPE_DUAL_RESONATOR_1) {
             const float4x32 scale = {0.8f, 0.8f, 0.0, 0.0};
@@ -422,16 +440,17 @@ inline float4x32 vcf_t::pirkle_sv_tick_simd(int system_sample_rate, TJBox_Float3
         
         TJBox_Float32 Q_mult = 80.0f;
         TJBox_Float32 mult_0_comp = 1.0f;
-        if (mode == FILTER1_TYPE_STATE_VARIABLE_LOWPASS_24 || mode == FILTER1_TYPE_STATE_VARIABLE_HIGHPASS_24 || mode == FILTER1_TYPE_STATE_VARIABLE_BANDPASS_12) {
+        if (mode == FILTER1_TYPE_STATE_VARIABLE_LOWPASS_24 || mode == FILTER1_TYPE_STATE_VARIABLE_HIGHPASS_24 || mode == FILTER1_TYPE_STATE_VARIABLE_BANDPASS_12 || mode == FILTER1_TYPE_STATE_VARIABLE_PEAK_24) {
             Q_mult = 18.0f;
         }
+
         if (mode == FILTER1_TYPE_STATE_VARIABLE_LOWPASS_24 || mode == FILTER1_TYPE_STATE_VARIABLE_HIGHPASS_24) {
             mult_0_comp = 1.0f;
         }
         else if (mode == FILTER1_TYPE_STATE_VARIABLE_BANDPASS_12) {
             mult_0_comp = 2.0f;
         }
-        
+
         TJBox_Float32 Q = 0.5f + Q_mult*powf(res, 5);
         TJBox_Float32 R = 1.0f/(2*Q);
         TJBox_Float32 rho = 2*R + g;

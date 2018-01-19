@@ -92,6 +92,18 @@ void XFXFilterModule::step() {
 	filter_in[0] = 0.1*inputs[IN1_INPUT].value;
 	filter_in[1] = 0.1*inputs[IN2_INPUT].value;
 
+	float filter_drive_with_mod = params[DRIVE_PARAM].value;
+	filter_drive_with_mod += 0.1*params[DRIVE_TRIM_PARAM].value*inputs[DRIVE_INPUT].value;
+	filter_drive_with_mod = clampf(filter_drive_with_mod, 0.0, 1.0);
+
+	float gain = 1.0;
+	
+	if (mode != FILTER1_TYPE_BYPASS) {
+		gain = powf(10, (40*filter_drive_with_mod/20));
+	}
+	filter_in[0] *= gain;
+	filter_in[1] *= gain;
+
 	float4x32 filter_out = {0.0, 0.0, 0.0, 0.0};
 	if (mode == FILTER1_TYPE_BYPASS) {
 		filter_out = filter_in;
@@ -99,6 +111,9 @@ void XFXFilterModule::step() {
 	else {
 		filter_out = vcf->tick_simd(system_sample_rate, filter_frequency_with_mod_value, filter_resonance_with_mod_value, mode, 4, filter_in);
 	}
+
+	filter_out[0] *= tanh(1.0)/tanh(gain);
+	filter_out[0] *= tanh(1.0)/tanh(gain);
 
 	outputs[OUT1_OUTPUT].value = 10*filter_out[0];
 	outputs[OUT2_OUTPUT].value = 10*filter_out[1];
