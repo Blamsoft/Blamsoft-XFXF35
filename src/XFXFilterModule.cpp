@@ -1,25 +1,27 @@
 #include "XFXFilter.hpp"
 #include "types.h"
-#include "properties.h"
-#include "tan.h"
 #include "simd.h"
 #include "circular.h"
-#include "resample.h"
-#include "reverb.h"
+#include "oversample.h"
+#include "vcf.h"
 
 #define NUM_MODES 33
 
 struct XFXFilterModule : Module {
 	enum ParamIds {
 		MODE_PARAM,
+		DRIVE_PARAM,
+		DRIVE_TRIM_PARAM,
+		FREQUENCY_PARAM,
+		FREQUENCY_TRIM_PARAM,
+		RESONANCE_PARAM,
+		RESONANCE_TRIM_PARAM,
 		NUM_PARAMS
 	};
 	enum InputIds {
-		LOW_TIME_INPUT,
-		MID_TIME_INPUT,
-		DAMPING_INPUT,
-		DELAY_INPUT,
-		MIX_INPUT,
+		DRIVE_INPUT,
+		FREQUENCY_INPUT,
+		RESONANCE_INPUT,
 		IN1_INPUT,
 		IN2_INPUT,
 		NUM_INPUTS
@@ -34,33 +36,34 @@ struct XFXFilterModule : Module {
 	};
 
 	int mode;
-	data_t *properties;
-	reverb_t *reverb;
-	circular_buffer_t *in_samples;
-	circular_buffer_t *internal_samples;
-	circular_buffer_t *effect_samples;
-	circular_buffer_t *out_samples;
-	resample_t *resampler;
+	int mode_prev;
+	float filter_frequency_with_mod_prev;
+	float filter_frequency_with_mod_value;
+
+	vcf_t *vcf;
+	vcf_t *vcf_prev;
+
+	double cross_fade_counter;
+	double cross_fade_increment;
+	bool cross_fade;
 
 	XFXFilterModule() : Module(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS) {
-		properties = new data_t();
-		reverb = new reverb_t(properties);
-		in_samples = new circular_buffer_t();
-		internal_samples = new circular_buffer_t();
-		effect_samples = new circular_buffer_t();
-		out_samples = new circular_buffer_t();
-		resampler = new resample_t();
 		mode = 0;
+		mode_prev = 0;
+		filter_frequency_with_mod_prev = -1.0;
+		filter_frequency_with_mod_value = 2000;
+
+		vcf = new vcf_t();
+		vcf_prev = new vcf_t();
+
+		cross_fade_counter = 0;
+		cross_fade_increment = 20;
+		cross_fade = false;
 	}
 
 	~XFXFilterModule() {
-		delete properties;
-		delete reverb;
-		delete in_samples;
-		delete internal_samples;
-		delete effect_samples;
-		delete out_samples;
-		delete resampler;
+		delete vcf;
+		delete vcf_prev;
 	}
 	
 	void step() override;
@@ -68,10 +71,39 @@ struct XFXFilterModule : Module {
 
 
 void XFXFilterModule::step() {
-	mode = (int)params[MODE_PARAM].value;
-	/*
 	int system_sample_rate = engineGetSampleRate();
 
+	mode = (int)params[MODE_PARAM].value;
+
+	float filter_frequency_with_mod = params[FREQUENCY_PARAM].value;
+	filter_frequency_with_mod += 0.1*params[FREQUENCY_TRIM_PARAM].value*inputs[FREQUENCY_INPUT].value;
+	filter_frequency_with_mod = clampf(filter_frequency_with_mod, 0.0, 1.0);
+	if (filter_frequency_with_mod != filter_frequency_with_mod_prev) {
+    	filter_frequency_with_mod_value = 2*powf(10, 1 + 3*filter_frequency_with_mod);
+        filter_frequency_with_mod_prev = filter_frequency_with_mod;
+    }
+
+	float filter_resonance_with_mod = params[RESONANCE_PARAM].value;
+	filter_resonance_with_mod += 0.1*params[RESONANCE_TRIM_PARAM].value*inputs[RESONANCE_INPUT].value;
+	filter_resonance_with_mod = clampf(filter_resonance_with_mod, 0.0, 1.0);
+	float filter_resonance_with_mod_value = filter_resonance_with_mod;
+
+	float4x32 filter_in = zeros;
+	filter_in[0] = 0.1*inputs[IN1_INPUT].value;
+	filter_in[1] = 0.1*inputs[IN2_INPUT].value;
+
+	float4x32 filter_out = {0.0, 0.0, 0.0, 0.0};
+	if (mode == FILTER1_TYPE_BYPASS) {
+		filter_out = filter_in;
+	}
+	else {
+		filter_out = vcf->tick_simd(system_sample_rate, filter_frequency_with_mod_value, filter_resonance_with_mod_value, mode, 4, filter_in);
+	}
+
+	outputs[OUT1_OUTPUT].value = 10*filter_out[0];
+	outputs[OUT2_OUTPUT].value = 10*filter_out[1];
+	
+	/*
 	properties->fx_Filter_enable = params[ENABLE_PARAM].value > 0;
 
 	properties->fx_Filter_low_time_with_mod = params[LOW_TIME_PARAM].value;
@@ -253,39 +285,26 @@ XFXFilterModuleWidget::XFXFilterModuleWidget() {
 
 	addParam(createParam<XFXFilterMediumSnapKnob>(Vec(box.size.x/2 - 39.74/2, 276.7 - 39.74/2), module, XFXFilterModule::MODE_PARAM, 0.0, NUM_MODES-1, 0.0));
 
-	/*
-
 	addChild(createScrew<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 	addChild(createScrew<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 	addChild(createScrew<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 	addChild(createScrew<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-	addParam(createParam<XFXFilterSwitch>(Vec(170.8 - 13.34/2, 48), module, XFXFilterModule::ENABLE_PARAM, 0.0, 1.0, 1.0));
+	addParam(createParam<XFXFilterMediumKnob>(Vec(0.2*box.size.x - 39.74/2, 94.3 - 39.74/2), module, XFXFilterModule::DRIVE_PARAM, 0.0, 1.0, 0.5));
+	addParam(createParam<XFXFilterSmallKnob>(Vec(0.2*box.size.x - 25.78/2, 141.8 - 25.78/2), module, XFXFilterModule::DRIVE_TRIM_PARAM, 0.0, 1.0, 0.5));
+	addInput(createInput<XFXFilterPort>(Vec(0.2*box.size.x - 11.635, 177.0 - 10.08), module, XFXFilterModule::DRIVE_INPUT));
 
-	addParam(createParam<XFXFilterMediumKnob>(Vec(60.0 - 39.74/2, 88.4 - 39.74/2), module, XFXFilterModule::MID_TIME_PARAM, 0.0, 1.0, 0.4));
-	addParam(createParam<XFXFilterMediumKnob>(Vec(60.0 - 39.74/2, 141.8 - 39.74/2), module, XFXFilterModule::LOW_TIME_PARAM, 0.0, 1.0, 0.4));
+	addParam(createParam<XFXFilterLargeKnob>(Vec(0.5*box.size.x - 50.14/2, 94.3 - 50.14/2), module, XFXFilterModule::FREQUENCY_PARAM, 0.0, 1.0, 0.25));
+	addParam(createParam<XFXFilterSmallKnob>(Vec(0.5*box.size.x - 25.78/2, 141.8 - 25.78/2), module, XFXFilterModule::FREQUENCY_TRIM_PARAM, 0.0, 1.0, 0.5));
+	addInput(createInput<XFXFilterPort>(Vec(0.5*box.size.x - 11.635, 177.0 - 10.08), module, XFXFilterModule::FREQUENCY_INPUT));
 
-	addParam(createParam<XFXFilterSmallKnob>(Vec(60.0 - 33.44/2, 198.5 - 33.44/2), module, XFXFilterModule::DAMPING_PARAM, 0.0, 1.0, 0.5));
-	addParam(createParam<XFXFilterSmallKnob>(Vec(60.0 - 33.44/2, 265.7 - 33.44/2), module, XFXFilterModule::DELAY_PARAM, 0.0, 1.0, 0.25));
-
-	addParam(createParam<XFXFilterMediumKnob>(Vec(172.1 - 39.74/2, 113.6 - 39.74/2), module, XFXFilterModule::CROSSOVER_PARAM, 0.0, 1.0, 0.5));
-	addParam(createParam<XFXFilterSmallKnob>(Vec(172.1 - 33.44/2, 198.5 - 33.44/2), module, XFXFilterModule::MOD_RATE_PARAM, 0.0, 1.0, 0.5));
-	addParam(createParam<XFXFilterSmallKnob>(Vec(172.1 - 33.44/2, 265.7 - 33.44/2), module, XFXFilterModule::MOD_AMOUNT_PARAM, 0.0, 1.0, 0.25));
-
-	addParam(createParam<XFXFilterLargeKnob>(Vec(115.0 - 50.14/2, 224.6 - 50.14/2), module, XFXFilterModule::MIX_PARAM, 0.0, 1.0, 0.25));
-
-	addInput(createInput<XFXFilterPort>(Vec(24.8 - 11.635, 88.4 - 10.08), module, XFXFilterModule::MID_TIME_INPUT));
-	addInput(createInput<XFXFilterPort>(Vec(24.8 - 11.635, 141.8 - 10.08), module, XFXFilterModule::LOW_TIME_INPUT));
-	addInput(createInput<XFXFilterPort>(Vec(24.8 - 11.635, 198.5 - 10.08), module, XFXFilterModule::DAMPING_INPUT));
-	addInput(createInput<XFXFilterPort>(Vec(24.8 - 11.635, 265.7 - 10.08), module, XFXFilterModule::DELAY_INPUT));
-
-	addInput(createInput<XFXFilterPort>(Vec(115.0 - 11.635, 268.3 - 10.08), module, XFXFilterModule::MIX_INPUT));
+	addParam(createParam<XFXFilterMediumKnob>(Vec(0.8*box.size.x - 39.74/2, 94.3 - 39.74/2), module, XFXFilterModule::RESONANCE_PARAM, 0.0, 1.0, 0.5));
+	addParam(createParam<XFXFilterSmallKnob>(Vec(0.8*box.size.x - 25.78/2, 141.8 - 25.78/2), module, XFXFilterModule::RESONANCE_TRIM_PARAM, 0.0, 1.0, 0.5));
+	addInput(createInput<XFXFilterPort>(Vec(0.8*box.size.x - 11.635, 177.0 - 10.08), module, XFXFilterModule::RESONANCE_INPUT));
 
 	addInput(createInput<XFXFilterPort>(Vec(33.5 - 11.635, 320.6 - 10.08), module, XFXFilterModule::IN1_INPUT));
 	addInput(createInput<XFXFilterPort>(Vec(61.5 - 11.635, 320.6 - 10.08), module, XFXFilterModule::IN2_INPUT));
 
 	addOutput(createOutput<XFXFilterPort>(Vec(145.5 - 11.635, 320.6 - 10.08), module, XFXFilterModule::OUT1_OUTPUT));
 	addOutput(createOutput<XFXFilterPort>(Vec(173.8 - 11.635, 320.6 - 10.08), module, XFXFilterModule::OUT2_OUTPUT));
-
-	*/
 }
