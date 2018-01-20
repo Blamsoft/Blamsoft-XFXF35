@@ -135,8 +135,8 @@ float4x32 vcf_t::tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Flo
             mode == FILTER1_TYPE_RM ||
             mode == FILTER1_TYPE_BITCRUSH) {
 
-		    input_up[0] = 2.5f*tanh(0.4f*input_up[0]);
-		    input_up[1] = 2.5f*tanh(0.4f*input_up[1]);
+		    input_up[0] = 1.6f*tanh(0.625f*input_up[0]);
+		    input_up[1] = 1.6f*tanh(0.625f*input_up[1]);
 	    }
         float4x32 output_up = {0.0, 0.0, 0.0, 0.0};
         if (mode == FILTER1_TYPE_DUAL_RESONATOR_1) {
@@ -570,7 +570,7 @@ inline float4x32 vcf_t::pirkle_sv_tick_simd(int system_sample_rate, TJBox_Float3
             mult_0_comp = 2.0f;
         }
 
-        TJBox_Float32 Q = 0.5f + Q_mult*powf(res, 5);
+        TJBox_Float32 Q = 0.5f + Q_mult*powf(res, 4.5f);
         TJBox_Float32 R = 1.0f/(2*Q);
         TJBox_Float32 rho = 2*R + g;
         TJBox_Float32 alpha_0 = 1.0f/(1 + 2*R*g + g*g);
