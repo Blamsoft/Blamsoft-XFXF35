@@ -446,7 +446,7 @@ float4x32 vcf_t::peaking(int system_sample_rate, TJBox_Float32 freq, TJBox_Float
 
 inline float4x32 vcf_t::pirkle_sk_lp_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input) {
     if (res != res_prev || system_sample_rate != system_sample_rate_prev || mode != mode_prev) {
-        k = 0.01f + 2.2f*powf(res, 0.3f);
+        k = 0.01f + 2.1f*powf(res, 0.2f);
         mult_0 = 2.0f*res;
         
         float4x32 k_vec_tmp = {k, k, 0.0, 0.0};
@@ -794,7 +794,7 @@ inline float4x32 vcf_t::pirkle_f16_tick_simd(int system_sample_rate, bool more_s
 	}
 
 	if (res != res_prev || system_sample_rate != system_sample_rate_prev || mode != mode_prev) {
-		k = 4.3f*res;
+		k = 4.2f*res;
         if (more_saturation) {
             k *= 1.02f;
         }
@@ -815,8 +815,8 @@ inline float4x32 vcf_t::pirkle_f16_tick_simd(int system_sample_rate, bool more_s
     in_sample = input + small;
     float4x32 sum_l = mult_1_vec*lp_pole_simd_1->s_n + mult_2_vec*lp_pole_simd_2->s_n + mult_3_vec*lp_pole_simd_3->s_n + mult_4_vec*lp_pole_simd_4->s_n;
     float4x32 u_n = (in_sample - k_vec*sum_l)*mult_0_vec;
-    x[0] = 2.0f*tanh_lookup(0.5f*u_n[0]);
-    x[1] = 2.0f*tanh_lookup(0.5f*u_n[1]);
+    x[0] = 1.6f*tanh_lookup(0.625f*u_n[0]);
+    x[1] = 1.6f*tanh_lookup(0.625f*u_n[1]);
     float4x32 lp1;
     float4x32 lp2;
     float4x32 lp3;
