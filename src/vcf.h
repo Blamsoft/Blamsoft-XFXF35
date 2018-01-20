@@ -39,8 +39,9 @@
 #define FILTER1_TYPE_COMB_MINUS 32
 #define FILTER1_TYPE_FM 33
 #define FILTER1_TYPE_RM 34
-#define FILTER1_TYPE_AM 35
-#define FILTER1_TYPE_DECIMATE 36
+#define FILTER1_TYPE_BITCRUSH 35
+
+#define my_floor(a) (((a) < 0) ? ((int)(a) - 1) : ((int)(a)))
 
 // code.google.com/p/fastapprox/source/browse/trunk/fastapprox
 static inline float fastpow2(float p) {
@@ -438,6 +439,9 @@ public:
 
 class vcf_t {
 private:
+    class circular_buffer_t *fm_delay;
+    float4x32 dec_output;
+    TJBox_Float32 dec_counter;
 	// Pirkle Values
     TJBox_Float32 g, k;
 	TJBox_Float32 alpha, alpha_4, mult_0, mult_1, mult_2, mult_3, mult_4;
@@ -502,7 +506,7 @@ private:
     float4x32 y_a_prev, y_b_prev, y_c_prev, y_d_prev;
     float4x32 y_a_prev_prev, y_b_prev_prev, y_c_prev_prev, y_d_prev_prev;
     float4x32 tanh_y_a, tanh_y_b, tanh_y_c, tanh_y_d;
-    float4x32 g_vec;
+    //float4x32 g_vec;
 public:
 	vcf_t(void);
     ~vcf_t(void);
@@ -515,9 +519,12 @@ public:
     float4x32 pirkle_sk_lp_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
     float4x32 pirkle_sk_hp_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
     float4x32 pirkle_sv_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
-    float4x32 viking_moog_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
-    float4x32 viking_moog_centered_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
+    //float4x32 viking_moog_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
+    //float4x32 viking_moog_centered_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input);
+    float4x32 frequency_modulation(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input);
+    float4x32 ring_modulation(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input);
     float4x32 amplitude_modulation(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input);
+    float4x32 bitcrush(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input);
 	void reset(void) {
 		lp_pole_simd_1->reset();
 		lp_pole_simd_2->reset();

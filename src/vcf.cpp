@@ -9,6 +9,9 @@
 #include "sin.h"
 
 vcf_t::vcf_t(void) : g(0.0), k(0.0), alpha(0.0), alpha_4(0.0), mult_0(0.0), mult_1(0.0), mult_2(0.0), mult_3(0.0), mult_4(0.0) {
+    fm_delay = new circular_buffer_t();
+    dec_output = zeros;
+    dec_counter = 0.0;
     // Previous
     freq_prev = -1;
 	lp_1_freq_prev = -1;
@@ -75,6 +78,7 @@ vcf_t::vcf_t(void) : g(0.0), k(0.0), alpha(0.0), alpha_4(0.0), mult_0(0.0), mult
 }
 
 vcf_t::~vcf_t(void) {
+    delete fm_delay;
     // Poles
     delete lp_pole_simd_1;
 	delete lp_pole_simd_2;
@@ -127,7 +131,9 @@ float4x32 vcf_t::tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Flo
             mode == FILTER1_TYPE_COMB_MINUS ||
             mode == FILTER1_TYPE_STATE_VARIABLE_PEAK_12 ||
             mode == FILTER1_TYPE_STATE_VARIABLE_PEAK_24 ||
-            mode == FILTER1_TYPE_AM) {
+            mode == FILTER1_TYPE_FM ||
+            mode == FILTER1_TYPE_RM ||
+            mode == FILTER1_TYPE_BITCRUSH) {
 
 		    input_up[0] = 2.5f*tanh(0.4f*input_up[0]);
 		    input_up[1] = 2.5f*tanh(0.4f*input_up[1]);
@@ -174,20 +180,21 @@ float4x32 vcf_t::tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Flo
         else if (mode == FILTER1_TYPE_SALLEN_KEY_HIGHPASS_6) {
             output_up = pirkle_sk_hp_tick_simd(oversample_factor*system_sample_rate, freq, res, mode, input_up);
         }
-        else if (mode == FILTER1_TYPE_AM) {
-            output_up = amplitude_modulation(oversample_factor*system_sample_rate, freq, res, input_up);
+        else if (mode == FILTER1_TYPE_RM) {
+            output_up = ring_modulation(oversample_factor*system_sample_rate, freq, res, input_up);
         }
         else if (mode == FILTER1_TYPE_DIODE) {
             output_up = pirkle_diode_tick_simd(oversample_factor*system_sample_rate, freq, res, mode, input_up);
         }
-        /*
-        else if (mode == FILTER1_TYPE_VIKING_24) {
-            output_up = viking_moog_tick_simd(oversample_factor*system_sample_rate, freq, res, mode, input_up);
+        else if (mode == FILTER1_TYPE_FM) {
+            output_up = frequency_modulation(oversample_factor*system_sample_rate, freq, res, input_up);
         }
-        else if (mode == FILTER1_TYPE_SPECIAL_24) {
-            output_up = viking_moog_centered_tick_simd(oversample_factor*system_sample_rate, freq, res, mode, input_up);
+        else if (mode == FILTER1_TYPE_RM) {
+            output_up = ring_modulation(oversample_factor*system_sample_rate, freq, res, input_up);
         }
-        */
+        else if (mode == FILTER1_TYPE_BITCRUSH) {
+            output_up = bitcrush(oversample_factor*system_sample_rate, freq, res, input_up);
+        }
         else {
             output_up = pirkle_f16_tick_simd(oversample_factor*system_sample_rate, false, freq, res, mode, input_up);
         }
@@ -203,7 +210,16 @@ float4x32 vcf_t::tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Flo
 	return output;
 }
 
-inline float4x32 vcf_t::amplitude_modulation(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input) {
+inline float4x32 vcf_t::frequency_modulation(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input) {
+    fm_delay->pushSample(input);
+    fm_delay->sync();
+    sin_x += freq/system_sample_rate;
+    sin_x -= (int)sin_x;
+    TJBox_Float32 max_amount = 0.1f*system_sample_rate;
+    return fm_delay->delayed(max_amount*res + max_amount*res*sin_x);
+}
+
+inline float4x32 vcf_t::ring_modulation(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input) {
     TJBox_Float32 amplitude = 1.0f - res + res*sin_lookup(sin_x);
     sin_x += freq/system_sample_rate;
     sin_x -= (int)sin_x;
@@ -211,6 +227,37 @@ inline float4x32 vcf_t::amplitude_modulation(int system_sample_rate, TJBox_Float
     return amplitude_vec*input;
 }
 
+inline float4x32 vcf_t::amplitude_modulation(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input) {
+    TJBox_Float32 amplitude = 1.0f + 0.5f*res*sin_lookup(sin_x);
+    sin_x += freq/system_sample_rate;
+    sin_x -= (int)sin_x;
+    float4x32 amplitude_vec = {amplitude, amplitude, 0.0, 0.0};
+    return amplitude_vec*input;
+}
+
+inline float4x32 vcf_t::bitcrush(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input) {
+    TJBox_Float32 dec_amount = (log10f(freq/2.0f) - 1.0f)/3.0f;
+	if (freq < 21.0f) {
+		dec_output = input;
+	}
+	else {
+		if (dec_counter >= 1.0f) {
+			dec_counter -= 1.0f;
+			dec_output = input;
+		}
+		dec_counter += 44100.0f/system_sample_rate/(1.0f + dec_amount*100);
+	}
+    TJBox_Float32 number_of_levels = fastpow2(7.0f - 6.0f*res);
+    TJBox_Float32 level_size = 2.0f/number_of_levels;
+    float4x32 level_size_vec = {level_size, level_size, 0.0, 0.0};
+    float4x32 my_level_vec = zeros;
+    my_level_vec[0] = my_floor((dec_output[0] + 0.5*level_size)/level_size); // round
+    my_level_vec[1] = my_floor((dec_output[1] + 0.5*level_size)/level_size); // round
+    float4x32 quant_output = my_level_vec*level_size_vec; // midtread
+	return quant_output;
+}
+
+/*
 inline float4x32 vcf_t::viking_moog_tick_simd(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, int mode, float4x32 input) {
     if (res != res_prev || system_sample_rate != system_sample_rate_prev || mode != mode_prev) {
         k = 3.9f*res;
@@ -270,36 +317,70 @@ inline float4x32 vcf_t::viking_moog_centered_tick_simd(int system_sample_rate, T
     
     float4x32 final_output = {0.0, 0.0, 0.0, 0.0};
     
-    float4x32 error = {1.0f, 1.0f, 0.0, 0.0};
-    while (1) {
-        float4x32 x = input - k_vec*half*(y_d + y_d_prev);
-        float4x32 tanh_x_centered = tanh(x);
-        float4x32 tanh_y_a_centered = tanh(half*(y_a + y_a_prev));
-        float4x32 tanh_y_b_centered = tanh(half*(y_b + y_b_prev));
-        float4x32 tanh_y_c_centered = tanh(half*(y_c + y_c_prev));
-        float4x32 tanh_y_d_centered = tanh(half*(y_d + y_d_prev));
-                                           
-        error = pow(-y_a+y_a_prev+g_vec*(tanh_x_centered-tanh_y_a_centered),2.0)+pow(-y_b+y_b_prev+g_vec*(tanh_y_a_centered-tanh_y_b_centered),2.0)+pow(-y_c+y_c_prev+g_vec*(tanh_y_b_centered-tanh_y_c_centered),2.0)+pow(-y_d+y_d_prev+g_vec*(tanh_y_c_centered-tanh_y_d_centered),2.0);
-                                           
-        if (error[0] < 1e-10 && error[1] < 1e-10) {
+    for (int i = 0; i < 10; i++) {
+        double x = input_up - k_drive*k*0.5*(y_d + y_d_prev);
+        double tanh_x_centered = divider*tanh(x/divider);
+        double tanh_y_a_centered = divider*tanh(0.5*(y_a + y_a_prev)/divider);
+        double tanh_y_b_centered = divider*tanh(0.5*(y_b + y_b_prev)/divider);
+        double tanh_y_c_centered = divider*tanh(0.5*(y_c + y_c_prev)/divider);
+        double tanh_y_d_centered = divider*tanh(0.5*(y_d + y_d_prev)/divider);
+        
+        double error_common1 = y_d_prev - y_d + g*(tanh_y_c_centered - tanh_y_d_centered);
+        double error_common2 = y_c_prev - y_c + g*(tanh_y_b_centered - tanh_y_c_centered);
+        double error_common3 = y_b_prev - y_b + g*(tanh_y_a_centered - tanh_y_b_centered);
+        double error_common4 = y_a_prev - y_a + g*(tanh_x_centered - tanh_y_a_centered);
+        double step_common2 = pow2(error_common1) + pow2(error_common2) + pow2(error_common3) + pow2(error_common4);
+        double step_common1 = 1.0/(4.0*step_common2);
+        double step_common3 = 2*step_common1*step_common2;
+        
+        double error_total = step_common2;
+        if (error_total < 1e-16) {
             break;
         }
-
-        float4x32 step_a = ((y_a*-twos+y_a_prev*twos+g_vec*(tanh_x_centered-tanh_y_a_centered)*twos)*(pow(-y_a+y_a_prev+g_vec*(tanh_x_centered-tanh_y_a_centered),2.0)+pow(-y_b+y_b_prev+g_vec*(tanh_y_a_centered-tanh_y_b_centered),2.0)+pow(-y_c+y_c_prev+g_vec*(tanh_y_b_centered-tanh_y_c_centered),2.0)+pow(-y_d+y_d_prev+g_vec*(tanh_y_c_centered-tanh_y_d_centered),2.0)))/(pow(y_a*-twos+y_a_prev*twos+g_vec*(tanh_x_centered-tanh_y_a_centered)*twos,2.0)+pow(y_b*-twos+y_b_prev*twos+g_vec*(tanh_y_a_centered-tanh_y_b_centered)*twos,2.0)+pow(y_c*-twos+y_c_prev*twos+g_vec*(tanh_y_b_centered-tanh_y_c_centered)*twos,2.0)+pow(y_d*-twos+y_d_prev*twos+g_vec*(tanh_y_c_centered-tanh_y_d_centered)*twos,2.0));
-        float4x32 step_b = ((y_b*-twos+y_b_prev*twos+g_vec*(tanh_y_a_centered-tanh_y_b_centered)*twos)*(pow(-y_a+y_a_prev+g_vec*(tanh_x_centered-tanh_y_a_centered),2.0)+pow(-y_b+y_b_prev+g_vec*(tanh_y_a_centered-tanh_y_b_centered),2.0)+pow(-y_c+y_c_prev+g_vec*(tanh_y_b_centered-tanh_y_c_centered),2.0)+pow(-y_d+y_d_prev+g_vec*(tanh_y_c_centered-tanh_y_d_centered),2.0)))/(pow(y_a*-twos+y_a_prev*twos+g_vec*(tanh_x_centered-tanh_y_a_centered)*twos,2.0)+pow(y_b*-twos+y_b_prev*twos+g_vec*(tanh_y_a_centered-tanh_y_b_centered)*twos,2.0)+pow(y_c*-twos+y_c_prev*twos+g_vec*(tanh_y_b_centered-tanh_y_c_centered)*twos,2.0)+pow(y_d*-twos+y_d_prev*twos+g_vec*(tanh_y_c_centered-tanh_y_d_centered)*twos,2.0));
-        float4x32 step_c = ((y_c*-twos+y_c_prev*twos+g_vec*(tanh_y_b_centered-tanh_y_c_centered)*twos)*(pow(-y_a+y_a_prev+g_vec*(tanh_x_centered-tanh_y_a_centered),2.0)+pow(-y_b+y_b_prev+g_vec*(tanh_y_a_centered-tanh_y_b_centered),2.0)+pow(-y_c+y_c_prev+g_vec*(tanh_y_b_centered-tanh_y_c_centered),2.0)+pow(-y_d+y_d_prev+g_vec*(tanh_y_c_centered-tanh_y_d_centered),2.0)))/(pow(y_a*-twos+y_a_prev*twos+g_vec*(tanh_x_centered-tanh_y_a_centered)*twos,2.0)+pow(y_b*-twos+y_b_prev*twos+g_vec*(tanh_y_a_centered-tanh_y_b_centered)*twos,2.0)+pow(y_c*-twos+y_c_prev*twos+g_vec*(tanh_y_b_centered-tanh_y_c_centered)*twos,2.0)+pow(y_d*-twos+y_d_prev*twos+g_vec*(tanh_y_c_centered-tanh_y_d_centered)*twos,2.0));
-        float4x32 step_d = ((y_d*-twos+y_d_prev*twos+g_vec*(tanh_y_c_centered-tanh_y_d_centered)*twos)*(pow(-y_a+y_a_prev+g_vec*(tanh_x_centered-tanh_y_a_centered),2.0)+pow(-y_b+y_b_prev+g_vec*(tanh_y_a_centered-tanh_y_b_centered),2.0)+pow(-y_c+y_c_prev+g_vec*(tanh_y_b_centered-tanh_y_c_centered),2.0)+pow(-y_d+y_d_prev+g_vec*(tanh_y_c_centered-tanh_y_d_centered),2.0)))/(pow(y_a*-twos+y_a_prev*twos+g_vec*(tanh_x_centered-tanh_y_a_centered)*twos,2.0)+pow(y_b*-twos+y_b_prev*twos+g_vec*(tanh_y_a_centered-tanh_y_b_centered)*twos,2.0)+pow(y_c*-twos+y_c_prev*twos+g_vec*(tanh_y_b_centered-tanh_y_c_centered)*twos,2.0)+pow(y_d*-twos+y_d_prev*twos+g_vec*(tanh_y_c_centered-tanh_y_d_centered)*twos,2.0));
-            
+        
+        double step_a = error_common4*step_common3;
+        double step_b = error_common3*step_common3;
+        double step_c = error_common2*step_common3;
+        double step_d = error_common1*step_common3;
+        
         y_a += step_a;
         y_b += step_b;
         y_c += step_c;
         y_d += step_d;
     }
+    if (high_pass == true) {
+        if (poles == 1) {
+            filt_samples->pushSample(input - y_a);
+        }
+        else if (poles == 2) {
+            filt_samples->pushSample(input - 2*y_a + y_b);
+        }
+        else if (poles == 3) {
+            filt_samples->pushSample(input - 3*y_a + 3*y_b - y_c);
+        }
+        else if (poles == 4) {
+            filt_samples->pushSample(input - 4*y_a + 6*y_b - 4*y_c + y_d);
+        }
+    }
+    else {
+        if (poles == 1) {
+            filt_samples->pushSample(y_a);
+        }
+        else if (poles == 2) {
+            filt_samples->pushSample(y_b);
+        }
+        else if (poles == 3) {
+            filt_samples->pushSample(y_c);
+        }
+        else if (poles == 4) {
+            filt_samples->pushSample(y_d);
+        }
+    }
     
-    float4x32 y_a_next = twos*y_a - y_a_prev;
-    float4x32 y_b_next = twos*y_b - y_b_prev;
-    float4x32 y_c_next = twos*y_c - y_c_prev;
-    float4x32 y_d_next = twos*y_d - y_d_prev;
+    double y_a_next = 2.0*y_a - y_a_prev;
+    double y_b_next = 2.0*y_b - y_b_prev;
+    double y_c_next = 2.0*y_c - y_c_prev;
+    double y_d_next = 2.0*y_d - y_d_prev;
     
     y_a_prev = y_a;
     y_b_prev = y_b;
@@ -318,6 +399,7 @@ inline float4x32 vcf_t::viking_moog_centered_tick_simd(int system_sample_rate, T
     
     return final_output;
 }
+*/
 
 // ccrma.stanford.edu/~jos/fp/Peaking_Equalizers.html
 float4x32 vcf_t::peaking(int system_sample_rate, TJBox_Float32 freq, TJBox_Float32 res, float4x32 input) {

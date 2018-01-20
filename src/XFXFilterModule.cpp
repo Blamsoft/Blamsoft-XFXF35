@@ -5,7 +5,7 @@
 #include "oversample.h"
 #include "vcf.h"
 
-#define NUM_MODES 33
+#define NUM_MODES 36
 
 struct XFXFilterModule : Module {
 	enum ParamIds {
@@ -117,60 +117,6 @@ void XFXFilterModule::step() {
 
 	outputs[OUT1_OUTPUT].value = 10*filter_out[0];
 	outputs[OUT2_OUTPUT].value = 10*filter_out[1];
-	
-	/*
-	properties->fx_Filter_enable = params[ENABLE_PARAM].value > 0;
-
-	properties->fx_Filter_low_time_with_mod = params[LOW_TIME_PARAM].value;
-	properties->fx_Filter_low_time_with_mod += 0.1*inputs[LOW_TIME_INPUT].value;
-	properties->fx_Filter_low_time_with_mod = clampf(properties->fx_Filter_low_time_with_mod, 0.0, 1.0);
-
-	properties->fx_Filter_mid_time_with_mod = params[MID_TIME_PARAM].value;
-	properties->fx_Filter_mid_time_with_mod += 0.1*inputs[MID_TIME_INPUT].value;
-	properties->fx_Filter_mid_time_with_mod = clampf(properties->fx_Filter_mid_time_with_mod, 0.0, 1.0);
-
-	properties->fx_Filter_crossover_with_mod = params[CROSSOVER_PARAM].value;
-	properties->fx_Filter_crossover_with_mod = clampf(properties->fx_Filter_crossover_with_mod, 0.0, 1.0);
-
-	properties->fx_Filter_damping_with_mod = params[DAMPING_PARAM].value;
-	properties->fx_Filter_damping_with_mod += 0.1*inputs[DAMPING_INPUT].value;
-	properties->fx_Filter_damping_with_mod = clampf(properties->fx_Filter_damping_with_mod, 0.0, 1.0);
-
-	properties->fx_Filter_delay_with_mod = params[DELAY_PARAM].value;
-	properties->fx_Filter_delay_with_mod += 0.1*inputs[DELAY_INPUT].value;
-	properties->fx_Filter_delay_with_mod = clampf(properties->fx_Filter_delay_with_mod, 0.0, 1.0);
-
-	properties->fx_Filter_mod_amt_with_mod = params[MOD_AMOUNT_PARAM].value;
-	properties->fx_Filter_mod_amt_with_mod = clampf(properties->fx_Filter_mod_amt_with_mod, 0.0, 1.0);
-
-	properties->fx_Filter_mod_rate_with_mod = params[MOD_RATE_PARAM].value;
-	properties->fx_Filter_mod_rate_with_mod = clampf(properties->fx_Filter_mod_rate_with_mod, 0.0, 1.0);
-
-	properties->fx_Filter_mix_with_mod = params[MIX_PARAM].value;
-	properties->fx_Filter_mix_with_mod += 0.1*inputs[MIX_INPUT].value;
-	properties->fx_Filter_mix_with_mod = clampf(properties->fx_Filter_mix_with_mod, 0.0, 1.0);
-
-	double rho = (double)system_sample_rate/INTERNAL_SAMPLE_RATE;
-	float4x32 input_vec = zeros;
-	input_vec[0] = inputs[IN1_INPUT].value;
-	input_vec[1] = inputs[IN2_INPUT].value;
-	in_samples->pushSample(input_vec);
-	resampler->ccrma(in_samples, internal_samples, 1.0/rho, true);
-	while (out_samples->offset() < 1) {
-		properties->tick(1);
-		float4x32 effect_vec = Filter->tick(properties->fx_Filter_enable, internal_samples->popSample());
-		if (system_sample_rate != INTERNAL_SAMPLE_RATE) {
-            effect_samples->pushSample(effect_vec);
-            resampler->ccrma(effect_samples, out_samples, rho, true);
-        }
-        else {
-            out_samples->pushSample(effect_vec);
-        }
-	}
-	float4x32 sample = out_samples->popSample();
-	outputs[OUT1_OUTPUT].value = sample[0];
-	outputs[OUT2_OUTPUT].value = sample[1];
-	*/
 }
 
 struct XFXFilterLargeKnob : SVGKnob {
@@ -254,8 +200,7 @@ static const char *mode_names[] = {
     "Comb -",
 	"FM",
 	"RM",
-	"AM",
-	"DECIMATE",
+	"BITCRUSH",
 };
 
 struct XFXFilterDisplay : TransparentWidget {
