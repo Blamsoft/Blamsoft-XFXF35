@@ -36,7 +36,6 @@ struct XFXFilterModule : Module {
 	};
 
 	int mode;
-	int mode_prev;
 	float filter_frequency_with_mod_prev;
 	float filter_frequency_with_mod_value;
 
@@ -49,12 +48,10 @@ struct XFXFilterModule : Module {
 
 	XFXFilterModule() : Module(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS) {
 		mode = 0;
-		mode_prev = 0;
 		filter_frequency_with_mod_prev = -1.0;
 		filter_frequency_with_mod_value = 2000;
 
 		vcf = new vcf_t();
-		vcf_prev = new vcf_t();
 
 		cross_fade_counter = 0;
 		cross_fade_increment = 20;
@@ -63,7 +60,6 @@ struct XFXFilterModule : Module {
 
 	~XFXFilterModule() {
 		delete vcf;
-		delete vcf_prev;
 	}
 	
 	void step() override;
@@ -203,7 +199,14 @@ static const char *mode_names[] = {
 	"BITCRUSH",
 };
 
-struct XFXFilterDisplay : TransparentWidget {
+struct XFXFilterDisplayItem : MenuItem {
+	int num;
+	void onAction(EventAction &e) override {
+		printf("item %d clicked\n", num);
+	}
+};
+
+struct XFXFilterDisplay : OpaqueWidget {
 	XFXFilterModule *module;
 	std::shared_ptr<Font> font;
 
@@ -214,16 +217,44 @@ struct XFXFilterDisplay : TransparentWidget {
 	void draw(NVGcontext *vg) override {
 		int mode = module->mode;
 
+		/*
+		NVGcolor backgroundColor = nvgRGB(255, 255, 255);
+		NVGcolor borderColor = nvgRGB(255, 0, 0);
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, 0.0, 0.0, box.size.x, box.size.y, 5.0);
+		nvgFillColor(vg, backgroundColor);
+		nvgFill(vg);
+		nvgStrokeWidth(vg, 1.0);
+		nvgStrokeColor(vg, borderColor);
+		nvgStroke(vg);
+		*/
+
 		nvgFontSize(vg, 10);
 		nvgFontFaceId(vg, font->handle);
 		nvgTextLetterSpacing(vg, 2.5);
 
-		Vec textPos = Vec(10, 185);
+		Vec textPos = Vec(9, 18);
 		NVGcolor textColor = nvgRGB(0xaf, 0xd2, 0x2c);
 		nvgFillColor(vg, nvgTransRGBA(textColor, 20));
 		nvgText(vg, textPos.x, textPos.y, "~~~~~~~~~~~~~~~", NULL);
 		nvgFillColor(vg, textColor);
 		nvgText(vg, textPos.x, textPos.y, mode_names[mode], NULL);
+	}
+
+	void onMouseDown(EventMouseDown &e) override {
+		if (e.button != 0) {
+			return;
+		}
+		Menu *menu = gScene->createMenu();
+		for (int i = 0; i < NUM_MODES; i++) {
+			XFXFilterDisplayItem *modeItem = new XFXFilterDisplayItem();
+			modeItem->text = mode_names[i];
+			modeItem->num = i;
+			menu->pushChild(modeItem);
+		}
+
+		e.target = this;
+		e.consumed = true;
 	}
 };
 
@@ -241,8 +272,8 @@ XFXFilterModuleWidget::XFXFilterModuleWidget() {
 
 	{
 		XFXFilterDisplay *display = new XFXFilterDisplay();
-		display->box.pos = Vec(14, 53);
-		display->box.size = Vec(148, 56);
+		display->box.pos = Vec(15, 220);
+		display->box.size = Vec(box.size.x - 30, 25);
 		display->module = module;
 		addChild(display);
 	}
