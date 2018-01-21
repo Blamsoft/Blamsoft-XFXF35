@@ -125,7 +125,7 @@ void XFXFilterModule::step() {
 	}
 
 	float filter_frequency_with_mod = params[FREQUENCY_PARAM].value;
-	filter_frequency_with_mod += 0.1*params[FREQUENCY_TRIM_PARAM].value*inputs[FREQUENCY_INPUT].value;
+	filter_frequency_with_mod += 0.1*(-1.0f + 2.0f*params[FREQUENCY_TRIM_PARAM].value)*inputs[FREQUENCY_INPUT].value;
 	filter_frequency_with_mod = clampf(filter_frequency_with_mod, 0.0, 1.0);
 	if (filter_frequency_with_mod != filter_frequency_with_mod_prev) {
     	filter_frequency_with_mod_value = 2*powf(10, 1 + 3*filter_frequency_with_mod);
@@ -133,12 +133,12 @@ void XFXFilterModule::step() {
     }
 
 	float filter_resonance_with_mod = params[RESONANCE_PARAM].value;
-	filter_resonance_with_mod += 0.1*params[RESONANCE_TRIM_PARAM].value*inputs[RESONANCE_INPUT].value;
+	filter_resonance_with_mod += 0.1*(-1.0f + 2.0f*params[RESONANCE_TRIM_PARAM].value)*inputs[RESONANCE_INPUT].value;
 	filter_resonance_with_mod = clampf(filter_resonance_with_mod, 0.0, 1.0);
 	float filter_resonance_with_mod_value = filter_resonance_with_mod;
 
 	float filter_drive_with_mod = params[DRIVE_PARAM].value;
-	filter_drive_with_mod += 0.1*params[DRIVE_TRIM_PARAM].value*inputs[DRIVE_INPUT].value;
+	filter_drive_with_mod += 0.1*(-1.0f + 2.0f*params[DRIVE_TRIM_PARAM].value)*inputs[DRIVE_INPUT].value;
 	filter_drive_with_mod = clampf(filter_drive_with_mod, 0.0, 1.0);
 
 	float4x32 filter_in = zeros;
