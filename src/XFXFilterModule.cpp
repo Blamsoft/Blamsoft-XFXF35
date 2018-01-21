@@ -26,6 +26,8 @@ struct XFXFilterModule : Module {
 		DRIVE_INPUT,
 		FREQUENCY_INPUT,
 		RESONANCE_INPUT,
+		MODE_INPUT,
+		MIX_INPUT,
 		IN1_INPUT,
 		IN2_INPUT,
 		NUM_INPUTS
@@ -42,28 +44,39 @@ struct XFXFilterModule : Module {
 	float filter_frequency_with_mod_prev;
 	float filter_frequency_with_mod_value;
 
-	vcf_t *vcf;
+	int mode_with_mod;
+	int mode_with_mod_prev;
+	int mode_with_mod_prev_cf;
 
-	double cross_fade_counter;
-	double cross_fade_increment;
+	vcf_t *vcf;
+	vcf_t *vcf_prev;
+
+	float cross_fade_counter;
+	float cross_fade_increment;
 	bool cross_fade;
 
 	SettingsData settings;
 
 	XFXFilterModule() : Module(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS) {
 		settings.mode = 1;
+		mode_with_mod = 1;
+		mode_with_mod_prev = 1;
+		mode_with_mod_prev_cf = 1;
+
 		filter_frequency_with_mod_prev = -1.0;
 		filter_frequency_with_mod_value = 2000;
 
 		vcf = new vcf_t();
+		vcf_prev = new vcf_t();
 
 		cross_fade_counter = 0;
-		cross_fade_increment = 20;
+		cross_fade_increment = 800;
 		cross_fade = false;
 	}
 
 	~XFXFilterModule() {
 		delete vcf;
+		delete vcf_prev;
 	}
 
 	json_t *toJson() override {
@@ -87,6 +100,26 @@ struct XFXFilterModule : Module {
 void XFXFilterModule::step() {
 	int system_sample_rate = engineGetSampleRate();
 
+	mode_with_mod = settings.mode;
+	mode_with_mod += (int)(0.1*(NUM_MODES-1)*inputs[MODE_INPUT].value + 0.5f);
+	if (mode_with_mod < 0) {
+		mode_with_mod = 0;
+	}
+	else if (mode_with_mod > NUM_MODES-1) {
+		mode_with_mod = NUM_MODES-1;
+	}
+
+	if (mode_with_mod != mode_with_mod_prev) {
+		mode_with_mod_prev_cf = mode_with_mod_prev;
+		vcf_t *swap = vcf_prev;
+		vcf_prev = vcf;
+		vcf = swap;
+		// Start cross fade
+		cross_fade = true;
+		cross_fade_counter = 0.0;
+		mode_with_mod_prev = mode_with_mod;
+	}
+
 	float filter_frequency_with_mod = params[FREQUENCY_PARAM].value;
 	filter_frequency_with_mod += 0.1*params[FREQUENCY_TRIM_PARAM].value*inputs[FREQUENCY_INPUT].value;
 	filter_frequency_with_mod = clampf(filter_frequency_with_mod, 0.0, 1.0);
@@ -100,37 +133,73 @@ void XFXFilterModule::step() {
 	filter_resonance_with_mod = clampf(filter_resonance_with_mod, 0.0, 1.0);
 	float filter_resonance_with_mod_value = filter_resonance_with_mod;
 
-	float4x32 filter_in = zeros;
-	filter_in[0] = 0.1*inputs[IN1_INPUT].value;
-	filter_in[1] = 0.1*inputs[IN2_INPUT].value;
-
 	float filter_drive_with_mod = params[DRIVE_PARAM].value;
 	filter_drive_with_mod += 0.1*params[DRIVE_TRIM_PARAM].value*inputs[DRIVE_INPUT].value;
 	filter_drive_with_mod = clampf(filter_drive_with_mod, 0.0, 1.0);
 
+	float4x32 filter_in = zeros;
+	filter_in[0] = 0.1*inputs[IN1_INPUT].value;
+	filter_in[1] = 0.1*inputs[IN2_INPUT].value;
+
 	float gain = 1.0;
-	
-	if (settings.mode != FILTER1_TYPE_BYPASS) {
+	if (mode_with_mod != FILTER1_TYPE_BYPASS) {
 		gain = powf(10, (40*filter_drive_with_mod/20));
+		filter_in[0] *= gain;
+		filter_in[1] *= gain;
 	}
-	filter_in[0] *= gain;
-	filter_in[1] *= gain;
 
 	float4x32 filter_out = {0.0, 0.0, 0.0, 0.0};
-	if (settings.mode == FILTER1_TYPE_BYPASS) {
+	if (mode_with_mod == FILTER1_TYPE_BYPASS) {
 		filter_out = filter_in;
 	}
 	else {
-		filter_out = vcf->tick_simd(system_sample_rate, filter_frequency_with_mod_value, filter_resonance_with_mod_value, settings.mode, 4, filter_in);
+		filter_out = vcf->tick_simd(system_sample_rate, filter_frequency_with_mod_value, filter_resonance_with_mod_value, mode_with_mod, 4, filter_in);
 	}
 
 	filter_out[0] *= tanh(1.0)/tanh(gain);
 	filter_out[0] *= tanh(1.0)/tanh(gain);
 
-	float filter_mix = params[MIX_PARAM].value;
+	if (cross_fade) {
+		float4x32 filter_in_prev = zeros;
+		filter_in_prev[0] = 0.1*inputs[IN1_INPUT].value;
+		filter_in_prev[1] = 0.1*inputs[IN2_INPUT].value;
 
-	outputs[OUT1_OUTPUT].value = (1.0f - filter_mix)*inputs[IN1_INPUT].value + filter_mix*10*filter_out[0];
-	outputs[OUT2_OUTPUT].value = (1.0f - filter_mix)*inputs[IN2_INPUT].value + filter_mix*10*filter_out[1];
+		float gain = 1.0;
+		if (mode_with_mod_prev_cf != FILTER1_TYPE_BYPASS) {
+			gain = powf(10, (40*filter_drive_with_mod/20));
+			filter_in_prev[0] *= gain;
+			filter_in_prev[1] *= gain;
+		}
+
+		float4x32 filter_out_prev = {0.0, 0.0, 0.0, 0.0};
+		if (mode_with_mod_prev_cf == FILTER1_TYPE_BYPASS) {
+			filter_out_prev = filter_in_prev;
+		}
+		else {
+			filter_out_prev = vcf_prev->tick_simd(system_sample_rate, filter_frequency_with_mod_value, filter_resonance_with_mod_value, mode_with_mod_prev_cf, 4, filter_in_prev);
+		}
+
+		filter_out_prev[0] *= tanh(1.0)/tanh(gain);
+		filter_out_prev[0] *= tanh(1.0)/tanh(gain);
+
+		float cross_fader = (float)cross_fade_counter/system_sample_rate;
+		filter_out[0] = cross_fader*filter_out[0] + (1.0-cross_fader)*filter_out_prev[0];
+		filter_out[1] = cross_fader*filter_out[1] + (1.0-cross_fader)*filter_out_prev[1];
+
+		if (cross_fade_counter < system_sample_rate) {
+        	cross_fade_counter += cross_fade_increment;
+        }
+		if (cross_fade_counter >= system_sample_rate) {
+            cross_fade = false;
+        }
+	}
+
+	float filter_mix_with_mod = params[MIX_PARAM].value;
+	filter_mix_with_mod += 0.1*inputs[MIX_INPUT].value;
+	filter_mix_with_mod = clampf(filter_mix_with_mod, 0.0, 1.0);
+
+	outputs[OUT1_OUTPUT].value = (1.0f - filter_mix_with_mod)*inputs[IN1_INPUT].value + filter_mix_with_mod*10*filter_out[0];
+	outputs[OUT2_OUTPUT].value = (1.0f - filter_mix_with_mod)*inputs[IN2_INPUT].value + filter_mix_with_mod*10*filter_out[1];
 }
 
 struct XFXFilterLargeKnob : SVGKnob {
@@ -273,8 +342,6 @@ struct XFXFilterDisplay : OpaqueWidget {
 	}
 
 	void draw(NVGcontext *vg) override {
-		int mode = module->settings.mode;
-
 		/*
 		NVGcolor backgroundColor = nvgRGB(255, 255, 255);
 		NVGcolor borderColor = nvgRGB(255, 0, 0);
@@ -296,7 +363,7 @@ struct XFXFilterDisplay : OpaqueWidget {
 		nvgFillColor(vg, nvgTransRGBA(textColor, 20));
 		nvgText(vg, textPos.x, textPos.y, "~~~~~~~~~~~~~~~", NULL);
 		nvgFillColor(vg, textColor);
-		nvgText(vg, textPos.x, textPos.y, mode_display_names[mode], NULL);
+		nvgText(vg, textPos.x, textPos.y, mode_display_names[module->mode_with_mod], NULL);
 	}
 
 	void onMouseDown(EventMouseDown &e) override {
@@ -337,8 +404,6 @@ XFXFilterModuleWidget::XFXFilterModuleWidget() {
 		addChild(display);
 	}
 
-	addParam(createParam<XFXFilterMediumKnob>(Vec(box.size.x/2 - 39.74/2, 270 - 39.74/2), module, XFXFilterModule::MIX_PARAM, 0.0, 1.0, 1.0));
-
 	addChild(createScrew<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 	addChild(createScrew<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 	addChild(createScrew<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
@@ -355,6 +420,10 @@ XFXFilterModuleWidget::XFXFilterModuleWidget() {
 	addParam(createParam<XFXFilterMediumKnob>(Vec(0.8*box.size.x - 39.74/2, 94.3 - 39.74/2), module, XFXFilterModule::RESONANCE_PARAM, 0.0, 1.0, 0.0));
 	addParam(createParam<XFXFilterSmallKnob>(Vec(0.8*box.size.x - 25.78/2, 141.8 - 25.78/2), module, XFXFilterModule::RESONANCE_TRIM_PARAM, 0.0, 1.0, 0.5));
 	addInput(createInput<XFXFilterPort>(Vec(0.8*box.size.x - 11.635, 177.0 - 10.08), module, XFXFilterModule::RESONANCE_INPUT));
+
+	addParam(createParam<XFXFilterMediumKnob>(Vec(box.size.x/2 - 39.74/2, 270 - 39.74/2), module, XFXFilterModule::MIX_PARAM, 0.0, 1.0, 1.0));
+	addInput(createInput<XFXFilterPort>(Vec(box.size.x/2 - 50 - 11.635, 270 - 10.08), module, XFXFilterModule::MODE_INPUT));
+	addInput(createInput<XFXFilterPort>(Vec(box.size.x/2 + 50 - 11.635, 270 - 10.08), module, XFXFilterModule::MIX_INPUT));
 
 	addInput(createInput<XFXFilterPort>(Vec(33.5 - 11.635, 320.6 - 10.08), module, XFXFilterModule::IN1_INPUT));
 	addInput(createInput<XFXFilterPort>(Vec(61.5 - 11.635, 320.6 - 10.08), module, XFXFilterModule::IN2_INPUT));

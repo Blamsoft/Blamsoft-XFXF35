@@ -183,6 +183,8 @@
         <path d="M104.82,296.55h1.55v7h-1.55Z" style="fill: #f4f4e6"/>
         <path d="M110.12,301.31l-1.4,2.23H107l2.29-3.46L107,296.55h1.85l1.37,2.23,1.41-2.23h1.75L111.06,300l2.29,3.54H111.5Z" style="fill: #f4f4e6"/>
       </g>
+      <line x1="56" y1="239.86" x2="56" y2="271.26" style="fill: none;stroke: #f4f4e6;stroke-miterlimit: 10"/>
+      <line x1="149.81" y1="270.77" x2="108.73" y2="270.77" style="fill: none;stroke: #f4f4e6;stroke-miterlimit: 10"/>
     </g>
   </g>
 </svg>
