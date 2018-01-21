@@ -161,7 +161,7 @@ void XFXFilterModule::step() {
 	}
 
 	filter_out[0] *= tanh(1.0)/tanh(gain);
-	filter_out[0] *= tanh(1.0)/tanh(gain);
+	filter_out[1] *= tanh(1.0)/tanh(gain);
 
 	if (cross_fade) {
 		float4x32 filter_in_prev = zeros;
@@ -184,7 +184,7 @@ void XFXFilterModule::step() {
 		}
 
 		filter_out_prev[0] *= tanh(1.0)/tanh(gain);
-		filter_out_prev[0] *= tanh(1.0)/tanh(gain);
+		filter_out_prev[1] *= tanh(1.0)/tanh(gain);
 
 		float cross_fader = (float)cross_fade_counter/system_sample_rate;
 		filter_out[0] = cross_fader*filter_out[0] + (1.0-cross_fader)*filter_out_prev[0];
