@@ -92,6 +92,10 @@ struct XFXFilterModule : Module {
 			settings.mode = json_integer_value(modeJ);
 		}
 	}
+
+	void randomize() override {
+		settings.mode = rand() % NUM_MODES;
+	}
 	
 	void step() override;
 };
