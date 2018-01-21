@@ -332,8 +332,14 @@ static const char *mode_menu_names[] = {
 struct XFXFilterDisplayItem : MenuItem {
 	XFXFilterModule *module;
 	int num;
+
 	void onAction(EventAction &e) override {
 		module->settings.mode = num;
+	}
+
+	void step() override {
+		rightText = (module->settings.mode == num) ? "✔" : "";
+		MenuItem::step();
 	}
 };
 
