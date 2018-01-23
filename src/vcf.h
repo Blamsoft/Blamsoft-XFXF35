@@ -411,6 +411,9 @@ public:
                 freq = 20;
             }
             TJBox_Float32 bw = 1.0f*(1.0f - 0.9f*res)*freq;
+            if (bw < 58) {
+                bw = 58;
+            }
             TJBox_Float32 fConst0_single = expf((0 - (bw*3.141592653589793f / system_sample_rate)));
             TJBox_Float32 fConst1_single = (2 * cosf((freq*2*3.141592653589793f / system_sample_rate)));
             TJBox_Float32 fConst2_single = (0.5f * (1 - 0.99f*fConst0_single*fConst0_single));
