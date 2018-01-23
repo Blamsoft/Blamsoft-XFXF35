@@ -1,5 +1,5 @@
 SLUG = Blamsoft-XFXFilter
-VERSION = 0.5.1
+VERSION = 0.5.2
 
 # FLAGS will be passed to both the C and C++ compiler
 FLAGS += -fno-strict-aliasing -Wno-deprecated-declarations

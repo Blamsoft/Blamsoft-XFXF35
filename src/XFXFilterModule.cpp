@@ -302,23 +302,23 @@ static const char *mode_menu_names[] = {
 	"State Variable Highpass 24",
 	"State Variable Peak 12",
 	"State Variable Peak 24",
-	"Ladder Lowpass 6",
-	"Ladder Lowpass 12",
-	"Ladder Lowpass 18",
-	"Ladder Lowpass 24",
-	"Ladder Bandpass 6",
-	"Ladder Bandpass 12",
-	"Ladder Highpass 6",
-	"Ladder Highpass 12",
-	"Ladder Highpass 18",
-	"Ladder Highpass 24",
-	"Ladder Highpass 12 + Lowpass 6",
-	"Ladder Highpass 18 + Lowpass 6",
-	"Ladder Notch",
-	"Ladder Notch + Lowpass 6",
-	"Ladder Phase",
-	"Ladder Phase + Lowpass 6",
-	"Diode Lowpass 24",
+	"Transistor Ladder Lowpass 6",
+	"Transistor Ladder Lowpass 12",
+	"Transistor Ladder Lowpass 18",
+	"Transistor Ladder Lowpass 24",
+	"Transistor Ladder Bandpass 6",
+	"Transistor Ladder Bandpass 12",
+	"Transistor Ladder Highpass 6",
+	"Transistor Ladder Highpass 12",
+	"Transistor Ladder Highpass 18",
+	"Transistor Ladder Highpass 24",
+	"Transistor Ladder Highpass 12 + Lowpass 6",
+	"Transistor Ladder Highpass 18 + Lowpass 6",
+	"Transistor Ladder Notch",
+	"Transistor Ladder Notch + Lowpass 6",
+	"Transistor Ladder Phase",
+	"Transistor Ladder Phase + Lowpass 6",
+	"Diode Ladder",
 	"Dual Resonator 1",
 	"Dual Resonator 2",
 	"Dual Resonator 3",
@@ -340,6 +340,67 @@ struct XFXFilterDisplayItem : MenuItem {
 	void step() override {
 		rightText = (module->settings.mode == num) ? "✔" : "";
 		MenuItem::step();
+	}
+};
+
+
+struct SallenKeyMenu : MenuItem {
+	XFXFilterModule *module;
+
+	Menu *createChildMenu() override {
+		Menu *menu = new Menu();
+		for (int i = 1; i < 3; i++) {
+			menu->addChild(construct<XFXFilterDisplayItem>(&MenuEntry::text, mode_menu_names[i], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, i));
+		}
+		return menu;
+	}
+};
+
+struct StateVariableMenu : MenuItem {
+	XFXFilterModule *module;
+
+	Menu *createChildMenu() override {
+		Menu *menu = new Menu();
+		for (int i = 3; i < 11; i++) {
+			menu->addChild(construct<XFXFilterDisplayItem>(&MenuItem::text, mode_menu_names[i], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, i));
+		}
+		return menu;
+	}
+};
+
+struct LadderMenu : MenuItem {
+	XFXFilterModule *module;
+
+	Menu *createChildMenu() override {
+		Menu *menu = new Menu();
+		for (int i = 11; i < 27; i++) {
+			menu->addChild(construct<XFXFilterDisplayItem>(&MenuItem::text, mode_menu_names[i], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, i));
+		}
+		return menu;
+	}
+};
+
+struct DualResonatorMenu : MenuItem {
+	XFXFilterModule *module;
+
+	Menu *createChildMenu() override {
+		Menu *menu = new Menu();
+		for (int i = 28; i < 31; i++) {
+			menu->addChild(construct<XFXFilterDisplayItem>(&MenuItem::text, mode_menu_names[i], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, i));
+		}
+		return menu;
+	}
+};
+
+struct CombMenu : MenuItem {
+	XFXFilterModule *module;
+
+	Menu *createChildMenu() override {
+		Menu *menu = new Menu();
+		for (int i = 31; i < 33; i++) {
+			menu->addChild(construct<XFXFilterDisplayItem>(&MenuItem::text, mode_menu_names[i], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, i));
+		}
+		return menu;
 	}
 };
 
@@ -381,14 +442,18 @@ struct XFXFilterDisplay : OpaqueWidget {
 			return;
 		}
 		Menu *menu = gScene->createMenu();
-		for (int i = 0; i < NUM_MODES; i++) {
-			XFXFilterDisplayItem *modeItem = new XFXFilterDisplayItem();
-			modeItem->module = module;
-			modeItem->text = mode_menu_names[i];
-			modeItem->num = i;
-			menu->pushChild(modeItem);
-		}
 
+		menu->addChild(construct<XFXFilterDisplayItem>(&MenuItem::text, mode_menu_names[FILTER1_TYPE_BYPASS], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, FILTER1_TYPE_BYPASS));
+		menu->addChild(construct<SallenKeyMenu>(&MenuItem::text, "Sallen-Key", &SallenKeyMenu::module, module));
+		menu->addChild(construct<StateVariableMenu>(&MenuItem::text, "State Variable", &StateVariableMenu::module, module));
+		menu->addChild(construct<LadderMenu>(&MenuItem::text, "Transistor Ladder", &LadderMenu::module, module));
+		menu->addChild(construct<XFXFilterDisplayItem>(&MenuItem::text, mode_menu_names[FILTER1_TYPE_DIODE], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, FILTER1_TYPE_DIODE));
+		menu->addChild(construct<DualResonatorMenu>(&MenuItem::text, "Dual Resonator", &DualResonatorMenu::module, module));
+		menu->addChild(construct<CombMenu>(&MenuItem::text, "Comb", &CombMenu::module, module));
+		menu->addChild(construct<XFXFilterDisplayItem>(&MenuItem::text, mode_menu_names[FILTER1_TYPE_FM], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, FILTER1_TYPE_FM));
+		menu->addChild(construct<XFXFilterDisplayItem>(&MenuItem::text, mode_menu_names[FILTER1_TYPE_RM], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, FILTER1_TYPE_RM));
+		menu->addChild(construct<XFXFilterDisplayItem>(&MenuItem::text, mode_menu_names[FILTER1_TYPE_BITCRUSH], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, FILTER1_TYPE_BITCRUSH));
+		
 		e.target = this;
 		e.consumed = true;
 	}
