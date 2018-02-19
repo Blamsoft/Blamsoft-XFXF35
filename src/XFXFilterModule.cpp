@@ -141,6 +141,9 @@ void XFXFilterModule::step() {
 	filter_drive_with_mod += 0.1*(-1.0f + 2.0f*params[DRIVE_TRIM_PARAM].value)*inputs[DRIVE_INPUT].value;
 	filter_drive_with_mod = clampf(filter_drive_with_mod, 0.0, 1.0);
 
+	inputs[IN1_INPUT].value = clampf(inputs[IN1_INPUT].value, -1000.0, 1000.0);
+	inputs[IN2_INPUT].value = clampf(inputs[IN2_INPUT].value, -1000.0, 1000.0);
+
 	float4x32 filter_in = zeros;
 	filter_in[0] = 0.1*inputs[IN1_INPUT].value;
 	filter_in[1] = 0.1*inputs[IN2_INPUT].value;
