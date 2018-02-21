@@ -126,7 +126,7 @@ void XFXFilterModule::step() {
 
 	float filter_frequency_with_mod = params[FREQUENCY_PARAM].value;
 	filter_frequency_with_mod += 0.1*(-1.0f + 2.0f*params[FREQUENCY_TRIM_PARAM].value)*inputs[FREQUENCY_INPUT].value;
-	filter_frequency_with_mod = clampf(filter_frequency_with_mod, 0.0, 1.0);
+	filter_frequency_with_mod = clamp(filter_frequency_with_mod, 0.0, 1.0);
 	if (filter_frequency_with_mod != filter_frequency_with_mod_prev) {
     	filter_frequency_with_mod_value = 2*powf(10, 1 + 3*filter_frequency_with_mod);
         filter_frequency_with_mod_prev = filter_frequency_with_mod;
@@ -134,15 +134,15 @@ void XFXFilterModule::step() {
 
 	float filter_resonance_with_mod = params[RESONANCE_PARAM].value;
 	filter_resonance_with_mod += 0.1*(-1.0f + 2.0f*params[RESONANCE_TRIM_PARAM].value)*inputs[RESONANCE_INPUT].value;
-	filter_resonance_with_mod = clampf(filter_resonance_with_mod, 0.0, 1.0);
+	filter_resonance_with_mod = clamp(filter_resonance_with_mod, 0.0, 1.0);
 	float filter_resonance_with_mod_value = filter_resonance_with_mod;
 
 	float filter_drive_with_mod = params[DRIVE_PARAM].value;
 	filter_drive_with_mod += 0.1*(-1.0f + 2.0f*params[DRIVE_TRIM_PARAM].value)*inputs[DRIVE_INPUT].value;
-	filter_drive_with_mod = clampf(filter_drive_with_mod, 0.0, 1.0);
+	filter_drive_with_mod = clamp(filter_drive_with_mod, 0.0, 1.0);
 
-	inputs[IN1_INPUT].value = clampf(inputs[IN1_INPUT].value, -1000.0, 1000.0);
-	inputs[IN2_INPUT].value = clampf(inputs[IN2_INPUT].value, -1000.0, 1000.0);
+	inputs[IN1_INPUT].value = clamp(inputs[IN1_INPUT].value, -1000.0, 1000.0);
+	inputs[IN2_INPUT].value = clamp(inputs[IN2_INPUT].value, -1000.0, 1000.0);
 
 	float4x32 filter_in = zeros;
 	filter_in[0] = 0.1*inputs[IN1_INPUT].value;
@@ -203,7 +203,7 @@ void XFXFilterModule::step() {
 
 	float filter_mix_with_mod = params[MIX_PARAM].value;
 	filter_mix_with_mod += 0.1*inputs[MIX_INPUT].value;
-	filter_mix_with_mod = clampf(filter_mix_with_mod, 0.0, 1.0);
+	filter_mix_with_mod = clamp(filter_mix_with_mod, 0.0, 1.0);
 
 	outputs[OUT1_OUTPUT].value = (1.0f - filter_mix_with_mod)*inputs[IN1_INPUT].value + filter_mix_with_mod*10*filter_out[0];
 	outputs[OUT2_OUTPUT].value = (1.0f - filter_mix_with_mod)*inputs[IN2_INPUT].value + filter_mix_with_mod*10*filter_out[1];
@@ -462,50 +462,52 @@ struct XFXFilterDisplay : OpaqueWidget {
 	}
 };
 
-XFXFilterModuleWidget::XFXFilterModuleWidget() {
-	XFXFilterModule *module = new XFXFilterModule();
-	setModule(module);
-	box.size = Vec(14*RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
+struct XFXFilterModuleWidget : ModuleWidget {
+	XFXFilterModuleWidget(XFXFilterModule *module) : ModuleWidget(module) {
+		box.size = Vec(14*RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
 
-	{
-		SVGPanel *panel = new SVGPanel();
-		panel->box.size = box.size;
-		panel->setBackground(SVG::load(assetPlugin(plugin, "res/XFXFilterPanel.svg")));
-		addChild(panel);
+		{
+			SVGPanel *panel = new SVGPanel();
+			panel->box.size = box.size;
+			panel->setBackground(SVG::load(assetPlugin(plugin, "res/XFXFilterPanel.svg")));
+			addChild(panel);
+		}
+
+		{
+			XFXFilterDisplay *display = new XFXFilterDisplay();
+			display->box.pos = Vec(15, 219);
+			display->box.size = Vec(box.size.x - 30, 22);
+			display->module = module;
+			addChild(display);
+		}
+
+		addChild(Widget::create<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
+		addChild(Widget::create<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
+		addChild(Widget::create<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		addChild(Widget::create<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+
+		addParam(ParamWidget::create<XFXFilterMediumKnob>(Vec(0.2*box.size.x - 39.74/2, 94.3 - 39.74/2), module, XFXFilterModule::DRIVE_PARAM, 0.0, 1.0, 0.0));
+		addParam(ParamWidget::create<XFXFilterSmallKnob>(Vec(0.2*box.size.x - 25.78/2, 141.8 - 25.78/2), module, XFXFilterModule::DRIVE_TRIM_PARAM, 0.0, 1.0, 0.5));
+		addInput(Port::create<XFXFilterPort>(Vec(0.2*box.size.x - 11.635, 177.0 - 10.08), Port::INPUT, module, XFXFilterModule::DRIVE_INPUT));
+
+		addParam(ParamWidget::create<XFXFilterLargeKnob>(Vec(0.5*box.size.x - 50.14/2, 94.3 - 50.14/2), module, XFXFilterModule::FREQUENCY_PARAM, 0.0, 1.0, 0.25));
+		addParam(ParamWidget::create<XFXFilterSmallKnob>(Vec(0.5*box.size.x - 25.78/2, 141.8 - 25.78/2), module, XFXFilterModule::FREQUENCY_TRIM_PARAM, 0.0, 1.0, 0.5));
+		addInput(Port::create<XFXFilterPort>(Vec(0.5*box.size.x - 11.635, 177.0 - 10.08), Port::INPUT, module, XFXFilterModule::FREQUENCY_INPUT));
+
+		addParam(ParamWidget::create<XFXFilterMediumKnob>(Vec(0.8*box.size.x - 39.74/2, 94.3 - 39.74/2), module, XFXFilterModule::RESONANCE_PARAM, 0.0, 1.0, 0.0));
+		addParam(ParamWidget::create<XFXFilterSmallKnob>(Vec(0.8*box.size.x - 25.78/2, 141.8 - 25.78/2), module, XFXFilterModule::RESONANCE_TRIM_PARAM, 0.0, 1.0, 0.5));
+		addInput(Port::create<XFXFilterPort>(Vec(0.8*box.size.x - 11.635, 177.0 - 10.08), Port::INPUT, module, XFXFilterModule::RESONANCE_INPUT));
+
+		addParam(ParamWidget::create<XFXFilterMediumKnob>(Vec(box.size.x/2 - 39.74/2, 270 - 39.74/2), module, XFXFilterModule::MIX_PARAM, 0.0, 1.0, 1.0));
+		addInput(Port::create<XFXFilterPort>(Vec(box.size.x/2 - 50 - 11.635, 270 - 10.08), Port::INPUT, module, XFXFilterModule::MODE_INPUT));
+		addInput(Port::create<XFXFilterPort>(Vec(box.size.x/2 + 50 - 11.635, 270 - 10.08), Port::INPUT, module, XFXFilterModule::MIX_INPUT));
+
+		addInput(Port::create<XFXFilterPort>(Vec(33.5 - 11.635, 320.6 - 10.08), Port::INPUT, module, XFXFilterModule::IN1_INPUT));
+		addInput(Port::create<XFXFilterPort>(Vec(61.5 - 11.635, 320.6 - 10.08), Port::INPUT, module, XFXFilterModule::IN2_INPUT));
+
+		addOutput(Port::create<XFXFilterPort>(Vec(145.5 - 11.635, 320.6 - 10.08), Port::OUTPUT, module, XFXFilterModule::OUT1_OUTPUT));
+		addOutput(Port::create<XFXFilterPort>(Vec(173.8 - 11.635, 320.6 - 10.08), Port::OUTPUT, module, XFXFilterModule::OUT2_OUTPUT));
 	}
+};
 
-	{
-		XFXFilterDisplay *display = new XFXFilterDisplay();
-		display->box.pos = Vec(15, 219);
-		display->box.size = Vec(box.size.x - 30, 22);
-		display->module = module;
-		addChild(display);
-	}
-
-	addChild(createScrew<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-	addChild(createScrew<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-	addChild(createScrew<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-	addChild(createScrew<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-
-	addParam(createParam<XFXFilterMediumKnob>(Vec(0.2*box.size.x - 39.74/2, 94.3 - 39.74/2), module, XFXFilterModule::DRIVE_PARAM, 0.0, 1.0, 0.0));
-	addParam(createParam<XFXFilterSmallKnob>(Vec(0.2*box.size.x - 25.78/2, 141.8 - 25.78/2), module, XFXFilterModule::DRIVE_TRIM_PARAM, 0.0, 1.0, 0.5));
-	addInput(createInput<XFXFilterPort>(Vec(0.2*box.size.x - 11.635, 177.0 - 10.08), module, XFXFilterModule::DRIVE_INPUT));
-
-	addParam(createParam<XFXFilterLargeKnob>(Vec(0.5*box.size.x - 50.14/2, 94.3 - 50.14/2), module, XFXFilterModule::FREQUENCY_PARAM, 0.0, 1.0, 0.25));
-	addParam(createParam<XFXFilterSmallKnob>(Vec(0.5*box.size.x - 25.78/2, 141.8 - 25.78/2), module, XFXFilterModule::FREQUENCY_TRIM_PARAM, 0.0, 1.0, 0.5));
-	addInput(createInput<XFXFilterPort>(Vec(0.5*box.size.x - 11.635, 177.0 - 10.08), module, XFXFilterModule::FREQUENCY_INPUT));
-
-	addParam(createParam<XFXFilterMediumKnob>(Vec(0.8*box.size.x - 39.74/2, 94.3 - 39.74/2), module, XFXFilterModule::RESONANCE_PARAM, 0.0, 1.0, 0.0));
-	addParam(createParam<XFXFilterSmallKnob>(Vec(0.8*box.size.x - 25.78/2, 141.8 - 25.78/2), module, XFXFilterModule::RESONANCE_TRIM_PARAM, 0.0, 1.0, 0.5));
-	addInput(createInput<XFXFilterPort>(Vec(0.8*box.size.x - 11.635, 177.0 - 10.08), module, XFXFilterModule::RESONANCE_INPUT));
-
-	addParam(createParam<XFXFilterMediumKnob>(Vec(box.size.x/2 - 39.74/2, 270 - 39.74/2), module, XFXFilterModule::MIX_PARAM, 0.0, 1.0, 1.0));
-	addInput(createInput<XFXFilterPort>(Vec(box.size.x/2 - 50 - 11.635, 270 - 10.08), module, XFXFilterModule::MODE_INPUT));
-	addInput(createInput<XFXFilterPort>(Vec(box.size.x/2 + 50 - 11.635, 270 - 10.08), module, XFXFilterModule::MIX_INPUT));
-
-	addInput(createInput<XFXFilterPort>(Vec(33.5 - 11.635, 320.6 - 10.08), module, XFXFilterModule::IN1_INPUT));
-	addInput(createInput<XFXFilterPort>(Vec(61.5 - 11.635, 320.6 - 10.08), module, XFXFilterModule::IN2_INPUT));
-
-	addOutput(createOutput<XFXFilterPort>(Vec(145.5 - 11.635, 320.6 - 10.08), module, XFXFilterModule::OUT1_OUTPUT));
-	addOutput(createOutput<XFXFilterPort>(Vec(173.8 - 11.635, 320.6 - 10.08), module, XFXFilterModule::OUT2_OUTPUT));
-}
+Model *modelXFXFilterModule = Model::create<XFXFilterModule, XFXFilterModuleWidget>("Blamsoft", "Blamsoft-XFXF35", "XFX F-35", EFFECT_TAG, FILTER_TAG);

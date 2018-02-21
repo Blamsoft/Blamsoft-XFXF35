@@ -1,8 +1,8 @@
 SLUG = Blamsoft-XFXFilter
-VERSION = 0.5.5
+VERSION = 0.6.0
 
 # FLAGS will be passed to both the C and C++ compiler
-FLAGS += -fno-strict-aliasing -Wno-deprecated-declarations
+FLAGS +=
 CFLAGS +=
 CXXFLAGS +=
 
@@ -18,3 +18,5 @@ DISTRIBUTABLES += $(wildcard LICENSE*) res $(TARGET)
 
 # Include the VCV plugin Makefile framework
 include ../../plugin.mk
+
+FLAGS += -fno-strict-aliasing
