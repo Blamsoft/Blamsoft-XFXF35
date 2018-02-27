@@ -353,7 +353,7 @@ struct SallenKeyMenu : MenuItem {
 	Menu *createChildMenu() override {
 		Menu *menu = new Menu();
 		for (int i = 1; i < 3; i++) {
-			menu->addChild(construct<XFXFilterDisplayItem>(&MenuEntry::text, mode_menu_names[i], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, i));
+			menu->addChild(construct<XFXFilterDisplayItem>(&MenuItem::text, mode_menu_names[i], &XFXFilterDisplayItem::module, module, &XFXFilterDisplayItem::num, i));
 		}
 		return menu;
 	}
