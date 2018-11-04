@@ -1,3 +1,4 @@
+RACK_DIR = ../..
 SLUG = Blamsoft-XFXFilter
 VERSION = 0.6.0
 
