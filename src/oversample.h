@@ -3,6 +3,7 @@
 #define HALF_NUM_SYNC_POINTS (NUM_SYNC_POINTS/2)
 #define OVERSAMPLE_KAISER_BETA 8
 
+namespace oversample {
 // kaiser
 static unsigned int factorial(unsigned int x) {
     unsigned int accumulator;
@@ -39,6 +40,7 @@ static TJBox_Float32 sinc(TJBox_Float32 x) {
         return sin(PI*x)/(PI*x);
     }
 }
+}
 
 class circular_buffer_t;
 
@@ -72,96 +74,96 @@ public:
         for (int i = 0; i < NUM_SYNC_POINTS; i++) {
             TJBox_Float32 val;
             TJBox_Float32 x;
-            TJBox_Float32 w = window(i, NUM_SYNC_POINTS);
+            TJBox_Float32 w = oversample::window(i, NUM_SYNC_POINTS);
             // ************ 2x ************
             // 2x - 0.5
             x = -HALF_NUM_SYNC_POINTS+i + 0.50f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_2x_1 = {val, val, val, val};
             sinc_table_2x_1[i] = val_vec_2x_1;
             // ************ 4x ************
             // 4x - 0.25
             x = -HALF_NUM_SYNC_POINTS+i + 0.25f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_4x_1 = {val, val, val, val};
             sinc_table_4x_1[i] = val_vec_4x_1;
             // 4x - 0.50
             x = -HALF_NUM_SYNC_POINTS+i + 0.50f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_4x_2 = {val, val, val, val};
             sinc_table_4x_2[i] = val_vec_4x_2;
             // 4x - 0.75
             x = -HALF_NUM_SYNC_POINTS+i + 0.75f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_4x_3 = {val, val, val, val};
             sinc_table_4x_3[i] = val_vec_4x_3;
             // ************ 8x ************
             // 8x - 0.125
             x = -HALF_NUM_SYNC_POINTS+i + 0.125f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_8x_1 = {val, val, val, val};
             sinc_table_8x_1[i] = val_vec_8x_1;
             // 8x - 0.250
             x = -HALF_NUM_SYNC_POINTS+i + 0.250f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_8x_2 = {val, val, val, val};
             sinc_table_8x_2[i] = val_vec_8x_2;
             // 8x - 0.375
             x = -HALF_NUM_SYNC_POINTS+i + 0.375f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_8x_3 = {val, val, val, val};
             sinc_table_8x_3[i] = val_vec_8x_3;
             // 8x - 0.500
             x = -HALF_NUM_SYNC_POINTS+i + 0.500f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_8x_4 = {val, val, val, val};
             sinc_table_8x_4[i] = val_vec_8x_4;
             // 8x - 0.625
             x = -HALF_NUM_SYNC_POINTS+i + 0.625f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_8x_5 = {val, val, val, val};
             sinc_table_8x_5[i] = val_vec_8x_5;
             // 8x - 0.750
             x = -HALF_NUM_SYNC_POINTS+i + 0.750f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_8x_6 = {val, val, val, val};
             sinc_table_8x_6[i] = val_vec_8x_6;
             // 8x - 0.875
             x = -HALF_NUM_SYNC_POINTS+i + 0.875f;
-            val = w*sinc(x);
+            val = w*oversample::sinc(x);
             float4x32 val_vec_8x_7 = {val, val, val, val};
             sinc_table_8x_7[i] = val_vec_8x_7;
         }
         for (int i = 0; i < 2*NUM_SYNC_POINTS; i++) {
             TJBox_Float32 val;
             TJBox_Float32 x;
-            TJBox_Float32 w = window(i, 2*NUM_SYNC_POINTS);
+            TJBox_Float32 w = oversample::window(i, 2*NUM_SYNC_POINTS);
             // ************ 2x ************
             // 2x - down
             x = -NUM_SYNC_POINTS+i + 0.50f;
-            val = w*sinc(x/2);
+            val = w*oversample::sinc(x/2);
             float4x32 val_vec_2x_d = {val, val, val, val};
             sinc_table_2x_d[i] = val_vec_2x_d;
         }
         for (int i = 0; i < 4*NUM_SYNC_POINTS; i++) {
             TJBox_Float32 val;
             TJBox_Float32 x;
-            TJBox_Float32 w = window(i, 4*NUM_SYNC_POINTS);
+            TJBox_Float32 w = oversample::window(i, 4*NUM_SYNC_POINTS);
             // ************ 4x ************
             // 4x - down
             x = -2*NUM_SYNC_POINTS+i + 0.50f;
-            val = w*sinc(x/4);
+            val = w*oversample::sinc(x/4);
             float4x32 val_vec_4x_d = {val, val, val, val};
             sinc_table_4x_d[i] = val_vec_4x_d;
         }
         for (int i = 0; i < 8*NUM_SYNC_POINTS; i++) {
             TJBox_Float32 val;
             TJBox_Float32 x;
-            TJBox_Float32 w = window(i, 8*NUM_SYNC_POINTS);
+            TJBox_Float32 w = oversample::window(i, 8*NUM_SYNC_POINTS);
             // ************ 8x ************
             // 8x - down
             x = -4*NUM_SYNC_POINTS+i + 0.50f;
-            val = w*sinc(x/8);
+            val = w*oversample::sinc(x/8);
             float4x32 val_vec_8x_d = {val, val, val, val};
             sinc_table_8x_d[i] = val_vec_8x_d;
         }
