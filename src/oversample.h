@@ -28,7 +28,12 @@ static float kaiser(float x, float beta) {
 }
 
 static TJBox_Float32 window(int i, int M) {
-    return kaiser(2.0f*(i-M/2+0.5f)/(M-1), OVERSAMPLE_KAISER_BETA);
+	if (i < M-1) {
+    	return kaiser(2.0f*(i-M/2+0.5f)/(M-1), OVERSAMPLE_KAISER_BETA);
+	}
+	else {
+		return 0.0;
+	}
 }
 
 // sinc
