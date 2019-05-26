@@ -3,7 +3,7 @@ SLUG = Blamsoft-XFXFilter
 VERSION = 0.6.0
 
 # FLAGS will be passed to both the C and C++ compiler
-FLAGS +=
+FLAGS += -include force_link_glibc_2.23.h
 CFLAGS +=
 CXXFLAGS +=
 
