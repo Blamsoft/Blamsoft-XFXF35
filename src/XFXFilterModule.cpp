@@ -133,6 +133,8 @@ void XFXFilterModule::process(const ProcessArgs &args) {
 	if (inputs[IN2_INPUT].channels > num_channels && inputs[IN2_INPUT].isConnected()) {
 		num_channels = inputs[IN2_INPUT].channels;
 	}
+	outputs[OUT1_OUTPUT].setChannels(num_channels);
+	outputs[OUT2_OUTPUT].setChannels(num_channels);
 
 	mode_with_mod = settings.mode;
 	mode_with_mod += (int)(0.1*(NUM_MODES-1)*inputs[MODE_INPUT].getVoltage() + 0.5f);
