@@ -71,7 +71,7 @@ struct XFXFilterModule : Module {
 		// min, max, default, name, units, base, mult, offset
 		configParam(DRIVE_PARAM, 0.f, 1.f, 0.f, "Drive", "%", 0.f, 100.f, 0.f);
 		configParam(DRIVE_TRIM_PARAM, 0.f, 1.f, 0.5f, "Drive Input Amount", "%", 0.f, 200.f, -100.f);
-		configParam<FrequencyParamQuantity>(FREQUENCY_PARAM, 0.f, 1.f, 0.25f, "Frequency", "Hz", 10.f, 2.f, 0.f);
+		configParam<FrequencyParamQuantity>(FREQUENCY_PARAM, 0.f, 1.f, 0.25f, "Frequency", " Hz", 10.f, 2.f, 0.f);
 		configParam(FREQUENCY_TRIM_PARAM, 0.f, 1.f, 0.5f, "Frequency Input Amount", "%", 0.f, 200.f, -100.f);
 		configParam(RESONANCE_PARAM, 0.f, 1.f, 0.f, "Resonance", "%", 0.f, 100.f, 0.f);
 		configParam(RESONANCE_TRIM_PARAM, 0.f, 1.f, 0.5f, "Resonance Input Amount", "%", 0.f, 200.f, -100.f);
