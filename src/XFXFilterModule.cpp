@@ -13,6 +13,12 @@ struct FrequencyParamQuantity : ParamQuantity {
 		if (!module) return Quantity::getDisplayValue();
 		return 2*powf(10, 1 + 3*getSmoothValue());
 	}
+
+	void setDisplayValue(float displayValue) override {
+		if (!module) return;
+		float v = (log10(displayValue/2.f) - 1.f)/3.f;
+		setValue(v);
+	}
 };
 
 struct SettingsData {
