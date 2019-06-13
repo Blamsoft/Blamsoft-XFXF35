@@ -486,7 +486,7 @@ struct XFXFilterDisplay : OpaqueWidget {
 			nvgText(args.vg, textPos.x, textPos.y, mode_display_names[module->mode_with_mod], NULL);
 		}
 		else {
-			nvgText(args.vg, textPos.x, textPos.y, "PICK ME", NULL);
+			nvgText(args.vg, textPos.x, textPos.y, "FILTER", NULL);
 		}
 	}
 
