@@ -23,5 +23,5 @@ include ../../plugin.mk
 
 FLAGS += -fno-strict-aliasing
 ifdef ARCH_LIN
-FLAGS += -include force_link_glibc_2.23.h
+FLAGS += -I./src -include force_link_glibc_2.23.h
 endif
