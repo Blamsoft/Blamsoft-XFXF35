@@ -454,10 +454,8 @@ struct CombMenu : MenuItem {
 
 struct XFXFilterDisplay : OpaqueWidget {
 	XFXFilterModule *module = NULL;
-	std::shared_ptr<Font> font;
 
 	XFXFilterDisplay() {
-		font = APP->window->loadFont(asset::plugin(pluginInstance, "res/Segment14.ttf"));
 	}
 
 	void draw(const DrawArgs &args) override {
@@ -472,6 +470,8 @@ struct XFXFilterDisplay : OpaqueWidget {
 		nvgStrokeColor(args.vg, borderColor);
 		nvgStroke(args.vg);
 		*/
+
+		std::shared_ptr<Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/Segment14.ttf"));
 
 		nvgFontSize(args.vg, 10);
 		nvgFontFaceId(args.vg, font->handle);
