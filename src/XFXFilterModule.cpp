@@ -474,7 +474,7 @@ struct XFXFilterDisplay : OpaqueWidget {
 		std::shared_ptr<Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/Segment14.ttf"));
 
 		nvgFontSize(args.vg, 10);
-		nvgFontFaceId(args.vg, font->handle);
+		if (font) nvgFontFaceId(args.vg, font->handle);
 		nvgTextLetterSpacing(args.vg, 2.5);
 
 		Vec textPos = Vec(9, 15);
