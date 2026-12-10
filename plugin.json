@@ -3,13 +3,13 @@
 	"slug": "Blamsoft-XFXF35",
 	"name": "XFX F-35",
 	"version": "2.0.2",
-	"license": "proprietary",
+	"license": "MIT",
 	"author": "Blamsoft",
 	"authorEmail": "info@blamsoft.com",
 	"authorUrl": "https://blamsoft.com",
 	"pluginUrl": "https://blamsoft.com/vcv-rack/xfx-f-35",
 	"manualUrl": "https://blamsoft.com/wp-content/uploads/2018/01/XFXF35UserManual.pdf",
-	"sourceUrl": "",
+	"sourceUrl": "https://github.com/Blamsoft/Blamsoft-XFXF35",
 	"donateUrl": "",
 	"modules": [
 		{
